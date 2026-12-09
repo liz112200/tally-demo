@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { groupByPeriod, type PeriodStatement } from './statement-periods';
-import { statementSpending } from './statement-spending';
+import { holderSpending, statementSpending } from './statement-spending';
 import { filterByTab } from './expense-filters';
 
 const statement = (closingDate: string, periodStart: string | null = null): PeriodStatement =>
@@ -47,4 +47,22 @@ it('lists the exact charges behind a category, highest first, with ties in rever
     ['newer', 'Merchant newer', 30000], ['older', 'Merchant older', 30000], ['small', 'Merchant small', 10000],
   ]);
   expect(category.items.reduce((sum, item) => sum + item.amount, 0)).toBe(category.amount);
+});
+
+it('partitions a full statement by mapped person and leaves unknown, unmapped and CSV charges unassigned', () => {
+  const all = [row('a'), row('b', { amountCents: 20000 }), row('c', { categoryName: 'Fees', amountCents: 50000 }),
+    row('d'), row('csv', {source:'discover'}), row('payment', {amountCents:-80000}), row('pending', {pending:true})];
+  const statements = [statement('2026-10-26', '2026-09-27')];
+  const endings = new Map([['a','0101'],['b','0202'],['c','0303'],['d','0404'],['payment','0202'],['pending','0202']]);
+  const [full] = statementSpending(statements, groupByPeriod({all,visible:all,statements,purchaseDatedCsv:false}), endings);
+  const cards = [{ending:'0101',personId:'me'},{ending:'0303',personId:'me'},{ending:'0202',personId:'guest'}];
+  const [mine,guest,unknown] = ['me','guest','unassigned'].map(s => holderSpending(full,cards,s));
+  expect(mine.categories.map(c => [c.name,c.amount])).toEqual([['Fees',50000],['Dining',10000]]);
+  expect(guest.categories[0].items.map(i => i.id)).toEqual(['b']);
+  expect(unknown.categories[0].items.map(i => i.id).sort()).toEqual(['csv','d']);
+  expect(mine.total + guest.total + unknown.total).toBe(full.total);
+  expect(mine.count + guest.count + unknown.count).toBe(full.count);
+  expect(holderSpending(full,cards,'all')).toBe(full);
+  expect(holderSpending(full,[], 'guest')).toMatchObject({total:0,count:0,categories:[]});
+  expect(statementSpending([],groupByPeriod({all,visible:all,statements:[],purchaseDatedCsv:false}),endings)[0]).toMatchObject({key:'current',from:null,count:5});
 });

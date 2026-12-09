@@ -30,7 +30,7 @@ export const TABLES = [
   'settlement_allocations', 'settlements', 'receipt_item_assignments',
   'receipt_items', 'receipt_images', 'receipts', 'split_shares', 'splits',
   'transactions', 'imports', 'categorization_rules', 'categories', 'persons',
-  'share_links', 'ledger_accounts', 'bank_category_map', 'sync_skipped_rows',
+  'share_links', 'cardholder_assignments', 'ledger_accounts', 'bank_category_map', 'sync_skipped_rows',
   'bank_accounts', 'bank_connections', 'ledger_statements', 'bank_flag_resolutions',
   'import_skipped_rows', 'statement_reviews', 'raised_row_reviews',
 ];

@@ -1112,6 +1112,7 @@ function buildLinkedBanks(input: {
           synthetic: true,
           transaction_id: providerTransactionId,
           account_id: linked.providerAccountId,
+          ...(linked.source === 'amex' ? { account_owner: r.scripted === 'split' ? '0142' : '0753' } : {}),
           date: posted,
           authorized_date: authorized,
           amount: dollars(r.cents),

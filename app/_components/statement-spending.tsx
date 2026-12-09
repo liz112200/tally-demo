@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, ChartPie, ChevronRight, X } from 'lucide-react';
 import { formatUSD, toCents } from '@/lib/money';
-import type { CategorySpend, StatementSpend } from '@/lib/statement-spending';
+import { chargeOrder, holderSpending, type HolderSetup, type CategorySpend, type StatementSpend } from '@/lib/statement-spending';
 
 const money = (amount: number) => formatUSD(toCents(amount));
 const dates = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -21,7 +21,8 @@ export function ViewSpending({ period }: { period: string }) {
     onClick={e => context.open(period, e.currentTarget)}><ChartPie size={14} aria-hidden />View spending</button>;
 }
 
-export function StatementSpending({ periods, accountName, children }: { periods: StatementSpend[]; accountName: string; children: ReactNode }) {
+export function StatementSpending({ periods, accountName, holderSetup, children }: { holderSetup: HolderSetup | null; periods: StatementSpend[]; accountName: string; children: ReactNode }) {
+  const [holder, setHolder] = useState('all');
   const byKey = useMemo(() => new Map(periods.map(p => [p.key, p])), [periods]);
   const colors = useMemo(() => {
     const names = [...new Set(periods.flatMap(p => p.categories.flatMap(c => c.name === null ? [] : [c.name])))].sort();
@@ -52,7 +53,7 @@ export function StatementSpending({ periods, accountName, children }: { periods:
   return <SpendingContext.Provider value={{ periods: byKey, active: period?.key ?? null, open: (k, el) => { trigger.current = el; setKey(k); } }}>
     <div className="spend-workspace" data-open={period ? '' : undefined}>
       {children}
-      {period && <SpendingPanel key={period.key} period={period} accountName={accountName} colors={colors} close={close} />}
+      {period && <SpendingPanel key={period.key} period={period} accountName={accountName} colors={colors} close={close} setup={holderSetup} holder={holder} onHolder={setHolder} />}
     </div>
   </SpendingContext.Provider>;
 }
@@ -65,15 +66,23 @@ function sector(start: number, end: number) {
   return `M ${point(start, 91)} A 91 91 0 ${large} 1 ${point(end, 91)} L ${point(end, 68)} A 68 68 0 ${large} 0 ${point(start, 68)} Z`;
 }
 
-function SpendingPanel({ period: p, accountName, colors, close }: { period: StatementSpend; accountName: string; colors: Map<string, string>; close: () => void }) {
+function SpendingPanel({ period, accountName, colors, close, setup, holder, onHolder }: {
+  setup: HolderSetup | null; holder: string; onHolder: (id: string) => void; period: StatementSpend; accountName: string; colors: Map<string, string>; close: () => void }) {
+  const people = setup?.people.filter(p => setup.cards.some(c => c.personId === p.id)) ?? [];
+  const labels = new Map(setup?.cards.map(c => [c.ending, people.find(person => person.id === c.personId)?.name ?? 'Unassigned']));
+  const scope = setup && (holder === 'unassigned' || people.some(p => p.id === holder)) ? holder : 'all';
+  const p = useMemo(() => holderSpending(period, setup?.cards ?? [], scope), [period, setup, scope]);
+  const [showAllCharges, setShowAllCharges] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const categoryButtons = useRef(new Map<string | null, HTMLButtonElement>());
   const [selected, setSelected] = useState<CategorySpend['name'] | undefined>();
   const category = p.categories.find(c => c.name === selected);
+  const allButton = useRef<HTMLButtonElement>(null);
+  const shownItems = useMemo(() => showAllCharges ? p.categories.flatMap(c => c.items).sort(chargeOrder) : category?.items, [p, showAllCharges, category]);
   const color = (c: CategorySpend) => (c.name !== null && colors.get(c.name)) || 'var(--muted-foreground)';
-  const range = p.closingDate ? p.from ? dates.formatRange(date(p.from), date(p.closingDate)) : 'Closing ' + dates.format(date(p.closingDate)) : 'Since ' + dates.format(date(p.from!));
+  const range = p.closingDate ? p.from ? dates.formatRange(date(p.from), date(p.closingDate)) : 'Closing ' + dates.format(date(p.closingDate)) : p.from ? 'Since ' + dates.format(date(p.from)) : 'All recorded activity';
   useEffect(() => {
     const el = dialog.current!;
     const desktop = matchMedia('(min-width: 70rem)');
@@ -88,7 +97,8 @@ function SpendingPanel({ period: p, accountName, colors, close }: { period: Stat
   }
   function goBack() {
     setSelected(undefined);
-    requestAnimationFrame(() => categoryButtons.current.get(selected ?? null)?.focus());
+    setShowAllCharges(false);
+    requestAnimationFrame(() => (showAllCharges ? allButton.current : categoryButtons.current.get(selected ?? null))?.focus());
   }
   let cumulative = 0;
   return <dialog id="statement-spending" className="spend-sheet" ref={dialog} aria-labelledby="spend-title"
@@ -99,18 +109,35 @@ function SpendingPanel({ period: p, accountName, colors, close }: { period: Stat
         <h2 id="spend-title">Spending breakdown</h2><p className="spend-range">{range}</p></div>
       <button type="button" aria-label="Close spending breakdown" className="spend-close" onClick={close}><X size={18} /></button>
     </header>
+    {setup && <div className="border-b bg-muted/40 px-5 py-2 text-sm">
+      <label className="flex items-center justify-between gap-2">Cardholder
+        <select className="min-h-9 min-w-0 max-w-[72%] rounded-md border bg-background px-2" value={scope}
+          onChange={e => { onHolder(e.target.value); body.current?.scrollTo(0, 0); }}>
+          <option value="all">{p.closingDate ? 'Full statement' : 'All activity'}</option>
+          {people.map(person => <option key={person.id} value={person.id}>{person.isOwner ? 'My spending' : person.name}{person.archived && ' (archived)'}</option>)}
+          <option value="unassigned">Unassigned</option>
+        </select>
+      </label>
+      <p className="mt-1 text-xs text-muted-foreground">{people.length
+        ? 'Based on the card used, before expense splits.'
+        : 'Choose a person for each ending under Cardholders on this account.'}</p>
+    </div>}
     <div ref={body} className="spend-body">
-      {!p.from || !p.count ? <p className="spend-empty">{!p.from ? 'Add the statement start date to see its spending.' : !p.rowCount ? 'No transactions are recorded for this period.' : 'No posted spending in this period.'}</p> :
-        category ? <>
+      {selected !== undefined && !category ? <>
+        <button type="button" className="spend-back" onClick={goBack}><ArrowLeft size={15} /> All categories</button>
+        <p className="spend-empty">No {selected ?? 'Uncategorized'} charges for this selection.</p>
+      </> : (p.closingDate && !p.from) || !p.count ? <p className="spend-empty">{p.closingDate && !p.from ? 'Add the statement start date to see its spending.' : !p.rowCount ? 'No transactions are recorded for this period.' : scope !== 'all' ? 'No posted spending for this cardholder selection in this period.' : 'No posted spending in this period.'}</p> :
+        shownItems ? <>
           <button type="button" ref={back} className="spend-back" onClick={goBack}><ArrowLeft size={15} /> All categories</button>
-          <section className="spend-detail" style={{ '--slice': color(category) } as CSSProperties}>
+          {category && <section className="spend-detail" style={{ '--slice': color(category) } as CSSProperties}>
             <p className="spend-kicker">Category detail</p><h3>{nameOf(category)}</h3>
             <strong>{money(category.amount)}</strong><p>{percent(category.amount / p.total)} of spending · {charges(category.items.length)}</p>
-          </section>
+          </section>}
+          {showAllCharges && <div className="spend-detail"><h3>All charges</h3><strong>{money(p.total)}</strong><p>{charges(p.count)}</p></div>}
           <div className="spend-list-head"><h3>Charges</h3><span>Largest first ↓</span></div>
           <ol aria-label="Charges, largest first" className="spend-charges">
-            {category.items.map((item, i) => <li key={item.id}><span className="spend-rank">{i + 1}</span>
-              <div><span>{item.description}</span><time dateTime={item.date}>{dates.format(date(item.date))}</time></div>
+            {shownItems.map((item, i) => <li key={item.id}><span className="spend-rank">{i + 1}</span>
+              <div><span>{item.description}</span><time dateTime={item.date}>{dates.format(date(item.date))}{setup && (item.ending ? ` · ••${item.ending} · ${labels.get(item.ending) ?? 'Unassigned'}` : ' · Unassigned (no ending)')}</time></div>
               <b>{money(item.amount)}</b></li>)}
           </ol>
         </> : <>
@@ -126,8 +153,12 @@ function SpendingPanel({ period: p, accountName, colors, close }: { period: Stat
                   <path key={JSON.stringify(c.name)} {...props} d={sector(start, cumulative / p.total)} fill={color(c)}><title>{label}</title></path>;
               })}
             </svg>
-            <div className="spend-center"><span>Period spending</span><strong>{money(p.total)}</strong><small>{charges(p.count)}</small></div>
+            <div className="spend-center"><span>{scope === 'all' ? 'Period spending' : scope === 'unassigned' ? 'Unassigned' : 'Card spending'}</span><strong>{money(p.total)}</strong><small>{charges(p.count)}</small></div>
           </div>
+          {setup && <button type="button" ref={allButton} className="view-spending mb-3" onClick={() => {
+            setShowAllCharges(true);
+            requestAnimationFrame(() => { body.current?.scrollTo(0, 0); back.current?.focus({ preventScroll: true }); });
+          }}>View all {charges(p.count)} <ChevronRight size={14} aria-hidden /></button>}
           <div className="spend-list-head"><h3>Categories</h3><span>Largest first ↓</span></div>
           <p className="spend-hint">Select a slice or category to see its charges.</p>
           <ol className="spend-legend" aria-label="Categories ranked by spending">{p.categories.map((c, i) =>

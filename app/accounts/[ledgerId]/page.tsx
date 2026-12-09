@@ -8,6 +8,8 @@ import { cycleSummary } from '@/lib/cycle-summary';
 import { filterByTab } from '@/lib/expense-filters';
 import { groupByPeriod, statementComparison } from '@/lib/statement-periods';
 import { statementSpending } from '@/lib/statement-spending';
+import { getCardholders } from '@/db/cardholders';
+import { CardholderSettings } from '@/app/_components/cardholder-settings';
 import { StatementSpending } from '@/app/_components/statement-spending';
 import { explainDifference } from '@/lib/difference-explain';
 import { formatUSD, toCents } from '@/lib/money';
@@ -55,6 +57,9 @@ export default async function AccountPage({
   const ledger = view.ledgers.find((l) => l.id === ledgerId);
   if (!ledger) notFound();
 
+  const holders = ledger.kind === 'card' ? await getCardholders(ledgerId) : null;
+  const holderSetup = holders?.cards.length ? { cards: holders.cards, people: [...view.personList,
+    ...new Map(holders.archived.map(p => [p.id, p])).values()] } : null;
   const today = new Date().toISOString().slice(0, 10);
   const day = (iso: string) => shortDay(iso, today);
   const banks = view.linkedAccounts.filter((a) => a.ledgerAccountId === ledgerId);
@@ -110,7 +115,7 @@ export default async function AccountPage({
   const kindWord = ledger.kind === 'card' ? 'Card' : 'Checking';
 
   return (
-    <StatementSpending key={ledgerId} accountName={ledger.label} periods={statementSpending(ledger.statements, groups)}>
+    <StatementSpending key={ledgerId} accountName={ledger.label} holderSetup={holderSetup} periods={statementSpending(ledger.statements, groups, holders?.byRow)}>
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <a href="/" className="inline-flex min-h-9 items-center text-sm text-blue-700 hover:underline dark:text-blue-400">
         ← All accounts
@@ -177,6 +182,8 @@ export default async function AccountPage({
           );
         })}
       </section>
+
+      {holderSetup && <CardholderSettings ledger={ledgerId} setup={holderSetup} />}
 
       {reviews.size > 0 && (
         <section id="review" className="scroll-mt-16 space-y-2 text-xs">

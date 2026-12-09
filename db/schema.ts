@@ -363,6 +363,16 @@ export const ledgerAccounts = pgTable(
   ],
 );
 
+// The card used for a purchase is independent of any expense split.
+export const cardholderAssignments = pgTable('cardholder_assignments', {
+  ledgerAccountId: uuid('ledger_account_id').notNull().references(() => ledgerAccounts.id, { onDelete: 'cascade' }),
+  ending: text('ending').notNull(),
+  personId: uuid('person_id').notNull().references(() => persons.id),
+}, t => [
+  primaryKey({ columns: [t.ledgerAccountId, t.ending] }),
+  check('cardholder_assignment_four_digits', sql`${t.ending} ~ '^[0-9]{4}$'`),
+]);
+
 // A statement of a ledger account as the bank issued it (STATEMENT-CYCLES.md):
 // its closing date, and when known its period's first day and the next
 // closing date it printed. Added by a passing statement check and by the

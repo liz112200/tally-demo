@@ -295,6 +295,13 @@
       "when": 1795387958015,
       "tag": "0041_recipient_previous_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796856005001,
+      "tag": "0042_cardholder_assignments",
+      "breakpoints": true
     }
   ]
 }
