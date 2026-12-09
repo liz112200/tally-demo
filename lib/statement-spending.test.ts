@@ -7,7 +7,7 @@ const statement = (closingDate: string, periodStart: string | null = null): Peri
   ({ closingDate, periodStart, nextClosingDate: null, startsNewCycle: false, chargesCents: null, creditsCents: null });
 const base = { date: '2026-10-25', postedDate: '2026-10-25', ledgerAccountId: 'Discover', source: 'plaid', pending: false,
   unverified: false, categoryName: 'Dining' as string | null, countsAsSpending: true, alongsideOfId: null as string | null, amountCents: 10000 };
-const row = (id: string, overrides: Partial<typeof base> = {}) => ({ ...base, ...overrides, id });
+const row = (id: string, overrides: Partial<typeof base> = {}) => ({ ...base, ...overrides, id, descriptionRaw: 'Merchant ' + id });
 
 it('ranks full posted charges from the selected account in their actual statement periods', () => {
   const statements = [statement('2026-10-26', '2026-09-27'), statement('2026-11-26')];
@@ -21,8 +21,9 @@ it('ranks full posted charges from the selected account in their actual statemen
     row('posts later', { postedDate: '2026-10-27', amountCents: 34567 }),
     row('open cycle', { postedDate: '2026-11-27' }),
   ], { kind: 'ledger', id: 'Discover' });
-  const [nov, oct] = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
+  const [nov, oct, current] = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
   expect(nov).toMatchObject({ from: '2026-10-27', closingDate: '2026-11-26', count: 1, total: 34567 });
+  expect(current).toMatchObject({ key: 'current', from: '2026-11-27', count: 1, total: 10000 });
   expect(oct).toMatchObject({ count: 4, total: 62000, categories: [
     { name: null, amount: 22000 }, { name: 'Dining', amount: 20000 }, { name: 'Fees', amount: 20000 },
   ] });
@@ -33,6 +34,17 @@ it('keeps empty and unknown-start statements distinct without assigning unrelate
   const all = [row('old', { postedDate: '2026-09-20' }), row('gap', { postedDate: '2026-11-02' }), row('payment', { amountCents: -11000 })];
   const report = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
   expect(report.map(s => [s.from, s.rowCount, s.total, s.categories])).toEqual([
-    ['2026-11-03', 0, 0, []], ['2026-09-27', 1, 0, []], [null, 0, 0, []],
+    ['2026-11-03', 0, 0, []], ['2026-09-27', 1, 0, []], [null, 0, 0, []], ['2026-11-27', 0, 0, []],
   ]);
+});
+
+it('lists the exact charges behind a category, highest first, with ties in reverse date order', () => {
+  const statements = [statement('2026-10-26', '2026-09-27')];
+  const all = [row('small'), row('older', { amountCents: 30000 }), row('newer', { postedDate: '2026-10-26', amountCents: 30000 })];
+  const [period] = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
+  const [category] = period.categories;
+  expect(category.items.map(i => [i.id, i.description, i.amount])).toEqual([
+    ['newer', 'Merchant newer', 30000], ['older', 'Merchant older', 30000], ['small', 'Merchant small', 10000],
+  ]);
+  expect(category.items.reduce((sum, item) => sum + item.amount, 0)).toBe(category.amount);
 });

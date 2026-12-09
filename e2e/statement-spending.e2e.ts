@@ -2,40 +2,55 @@ import { expect, test } from '@playwright/test';
 import { accounts, statements } from './band';
 import { parseDollars } from '../lib/money';
 
-test('Discover ranks categories and updates their shares when the statement changes', async ({ page }) => {
+test('Discover opens a donut next to its statement and lists the exact charges largest first', async ({ page }) => {
   const { Discover } = await accounts(page);
-  expect(Discover).toBeTruthy();
   const recorded = await statements(page, Discover);
-  const chart = page.getByRole('region', { name: 'Statement spending by category' });
-  const picker = chart.getByRole('combobox', { name: 'Statement' });
   expect(recorded.length).toBeGreaterThan(2);
-  await expect(picker).toHaveValue(recorded[0].closing);
-  expect(await picker.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value)))
-    .toEqual(recorded.map(s => s.closing));
-
+  const panel = page.getByRole('dialog', { name: 'Spending breakdown' });
+  await expect(panel).toHaveCount(0);
   for (const period of recorded.slice(0, 2)) {
-    await picker.selectOption(period.closing);
-    const list = chart.getByRole('list', { name: 'Categories ranked by spending' });
-    await expect(list).toBeVisible();
-    const ranked = await list.getByRole('listitem').allInnerTexts();
-    expect(ranked.length).toBeGreaterThan(1);
-    const totals = ranked.map(line => {
-      const [, count, dollars, percent] = line.match(/(\d+) charges?\s+(\$[\d,.]+)\s+(<?[\d.]+)%/)!;
-      return { count: Number(count), amount: parseDollars(dollars), pct: percent };
-    });
-    const amounts = totals.map(s => s.amount);
+    const trigger = page.locator('#periods').getByRole('button', { name: 'View spending for statement ending ' + period.closing });
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    const bounds = (await panel.boundingBox())!;
+    const table = (await page.locator('.ledger-table').boundingBox())!;
+    expect(table.x + table.width).toBeLessThanOrEqual(bounds.x);
+    const list = panel.getByRole('list', { name: 'Categories ranked by spending' });
+    const buttons = list.getByRole('button');
+    const amounts = (await list.locator('.spend-value').allInnerTexts()).map(x => parseDollars(x.match(/\$[\d,.]+/)![0]));
+    expect(amounts.length).toBeGreaterThan(1);
     expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
-    const total = totals.reduce((sum, s) => sum + s.amount, 0);
-    expect(total).toBe(parseDollars(await chart.getByText('Total spending', { exact: true }).locator('+ p').innerText()));
-    const charges = totals.reduce((sum, s) => sum + s.count, 0);
-    await expect(chart.getByText(`${charges} posted charges`, { exact: true })).toBeVisible();
-    for (const s of totals) {
-      const percent = 100 * s.amount / total;
-      if (s.pct.startsWith('<')) expect(percent).toBeLessThan(0.1);
-      else expect(Math.abs(Number(s.pct) - percent)).toBeLessThanOrEqual(0.051);
+    const total = parseDollars(await panel.locator('.spend-center strong').innerText());
+    expect(amounts.reduce((a,b) => a+b,0)).toBe(total);
+    const slices = panel.locator('svg [role="button"]');
+    expect(await slices.count()).toBe(amounts.length);
+    const colors = await slices.evaluateAll(nodes => nodes.map(n => getComputedStyle(n).fill));
+    expect(new Set(colors).size).toBe(colors.length);
+    for (let i = 0; i < amounts.length; i++) {
+      const name = (await buttons.nth(i).locator('.spend-name').innerText()).split('\n')[0];
+      const pct = await buttons.nth(i).locator('.spend-value small').innerText();
+      if (pct === '<0.1%') expect(amounts[i] / total).toBeLessThan(.001);
+      else expect(Math.abs(parseFloat(pct) - amounts[i] / total * 100)).toBeLessThanOrEqual(.051);
+      if (i === 0) {
+        const ring = panel.locator('.spend-wheel svg');
+        await ring.scrollIntoViewIfNeeded();
+        const box = (await ring.boundingBox())!;
+        const angle = Math.PI * amounts[0] / total;
+        await page.mouse.click(box.x + box.width * (.5 + .4 * Math.sin(angle)), box.y + box.height * (.5 - .4 * Math.cos(angle)));
+      } else await buttons.nth(i).click();
+      await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible();
+      const charges = panel.getByRole('list', { name: 'Charges, largest first' });
+      const values = (await charges.locator('b').allTextContents()).map(parseDollars);
+      expect(values.length).toBeGreaterThan(0);
+      expect(values).toEqual([...values].sort((a,b) => b-a));
+      expect(values.reduce((a,b) => a+b,0)).toBe(amounts[i]);
+      await panel.getByRole('button', { name: 'All categories' }).click();
+      await expect(buttons.nth(i)).toBeFocused();
     }
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toBeFocused();
   }
-  await picker.selectOption(recorded.at(-1)!.closing);
-  await expect(chart.getByText(/Add the start date/)).toBeVisible();
-  await expect(chart.getByRole('list')).toHaveCount(0);
+  await page.locator('#statements').getByRole('button', { name: 'View spending for statement ending ' + recorded.at(-1)!.closing }).click();
+  await expect(panel.getByText(/Add the statement start date/)).toBeVisible();
 });

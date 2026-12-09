@@ -717,6 +717,7 @@ export function TransactionTable({
         onChange={(next) => apply(filterPatch(next))}
       />
       <SummaryStrip
+        scope={account ? (filtering ? 'Filtered account totals' : hiddenMatch.rows ? 'Visible account totals · all time' : 'Account totals · all time') : undefined}
         summary={summary}
         reviewActive={filters.review === 'flagged'}
         onToggleReview={() =>

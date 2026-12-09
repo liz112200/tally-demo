@@ -320,16 +320,19 @@ export function ExpenseFilterBar({
 // "N need review" toggles the review filter: it only appears while bank sync
 // has flagged rows, so CSV-only views never see it.
 export function SummaryStrip({
+  scope,
   summary,
   reviewActive,
   onToggleReview,
 }: {
+  scope?: string;
   summary: ViewSummary;
   reviewActive: boolean;
   onToggleReview: () => void;
 }) {
   return (
     <p className="ledger-summary flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-1 text-[11px] text-muted-foreground">
+      {scope && <strong className="font-semibold text-foreground">{scope}</strong>}
       <span>
         <span className="font-mono">{summary.count}</span>{' '}
         {summary.count === 1 ? 'row' : 'rows'}

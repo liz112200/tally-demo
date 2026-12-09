@@ -1,5 +1,7 @@
 'use client';
 
+import { ViewSpending } from './statement-spending';
+
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -458,6 +460,7 @@ export function StatementsControl({
                 {st.startsNewCycle && <span>new closing day from here</span>}
                 {st.chargesCents === null && st.creditsCents === null && <span>no totals</span>}
                 <span>{st.source === 'verification' ? 'from a statement check' : ''}</span>
+                <ViewSpending period={st.closingDate} />
                 <button
                   type="button"
                   className="underline underline-offset-2 disabled:opacity-50"

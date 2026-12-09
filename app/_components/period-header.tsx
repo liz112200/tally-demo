@@ -1,5 +1,6 @@
 'use client';
 
+import { ViewSpending } from './statement-spending';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,7 @@ export function PeriodHeader({
     const cycle = currentCycle(statements, today);
     const s = cycle ? cycleSummary({ cycle, statements, today, formatDay: day }) : null;
     title = s ? `This cycle · ${s.range}` : 'No statement recorded yet';
-    count = s ? s.count : null;
+    count = s ? (cycle?.endFrom === 'projected' ? `based on ${s.count}` : `${s.count} on record`) : null;
   } else if (group.kind === 'statement') title = `${day(group.from!)} – ${day(group.to!)}`;
   else if (group.kind === 'gap') title = `${day(group.from!)} – ${day(group.to!)} · no recorded statement covers these dates`;
   else title = group.to ? `Before the recorded statements, to ${day(group.to)}` : 'Before the recorded statements';
@@ -138,6 +139,7 @@ export function PeriodHeader({
               <ChevronDown className={`size-3 ${showDifference ? 'rotate-180' : ''}`} aria-hidden />
             </button>
           ) : chip && <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium ${chipTone[chip.tone]}`}>{chip.text}</span>}
+          {(s || group.kind === 'current') && <ViewSpending period={s?.closingDate ?? 'current'} />}
         </div>
         {differs && s && (
           <div hidden={!showDifference}>

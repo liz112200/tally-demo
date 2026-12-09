@@ -110,6 +110,7 @@ export default async function AccountPage({
   const kindWord = ledger.kind === 'card' ? 'Card' : 'Checking';
 
   return (
+    <StatementSpending key={ledgerId} accountName={ledger.label} periods={statementSpending(ledger.statements, groups)}>
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <a href="/" className="inline-flex min-h-9 items-center text-sm text-blue-700 hover:underline dark:text-blue-400">
         ← All accounts
@@ -189,10 +190,8 @@ export default async function AccountPage({
         </section>
       )}
 
-      <StatementSpending key={ledgerId} periods={statementSpending(ledger.statements, groups)} />
-
       <section id="periods" className="scroll-mt-16 space-y-2">
-        <h2 className="text-base font-semibold">Statement periods</h2>
+        <h2 id="statement-spend-heading" className="text-base font-semibold">Statement periods</h2>
         {/* useTableState reads useSearchParams, which needs a Suspense
             boundary to prerender. */}
         <Suspense>
@@ -234,5 +233,6 @@ export default async function AccountPage({
         <ImportSkips groups={skips} />
       </section>
     </main>
+    </StatementSpending>
   );
 }

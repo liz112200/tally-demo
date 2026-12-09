@@ -55,3 +55,19 @@ test('the dinner drawer fits a phone and closes back to Expenses', async ({ page
   await expect(drawer).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeVisible();
 });
+
+test('statement spending opens as a sheet and drills into charges on a phone', async ({ page }) => {
+  const ids = await accounts(page);
+  await page.goto('/accounts/' + ids.Discover);
+  const open = page.locator('#periods').getByRole('button', { name: /View spending for statement ending/ }).first();
+  await open.click();
+  const sheet = page.getByRole('dialog', { name: 'Spending breakdown' });
+  await expect(sheet).toBeVisible();
+  expect(await sheet.evaluate(e => e.matches(':modal'))).toBe(true);
+  await noSideScroll(page, 'Statement spending');
+  await sheet.getByRole('list', { name: 'Categories ranked by spending' }).getByRole('button').first().click();
+  await expect(sheet.getByRole('list', { name: 'Charges, largest first' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close spending breakdown' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
