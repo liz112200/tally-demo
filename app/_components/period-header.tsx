@@ -126,7 +126,7 @@ export function PeriodHeader({
               transfers are in them, as the statement counts them. */}
           <span
             className="text-xs text-muted-foreground"
-            title="Counted as the statement counts them: every posted row, card payments and other transfers included. Spending, which leaves transfers out, is on Expenses and Insights."
+            title="Statement totals include every posted row, including card payments and other transfers."
           >
             <span className="font-mono tabular-nums">{usd(group.chargesCents)}</span> {out} ·{' '}
             <span className="font-mono tabular-nums">{usd(group.creditsCents)}</span> {back}

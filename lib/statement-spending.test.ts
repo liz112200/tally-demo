@@ -1,0 +1,38 @@
+import { expect, it } from 'vitest';
+import { groupByPeriod, type PeriodStatement } from './statement-periods';
+import { statementSpending } from './statement-spending';
+import { filterByTab } from './expense-filters';
+
+const statement = (closingDate: string, periodStart: string | null = null): PeriodStatement =>
+  ({ closingDate, periodStart, nextClosingDate: null, startsNewCycle: false, chargesCents: null, creditsCents: null });
+const base = { date: '2026-10-25', postedDate: '2026-10-25', ledgerAccountId: 'Discover', source: 'plaid', pending: false,
+  unverified: false, categoryName: 'Dining' as string | null, countsAsSpending: true, alongsideOfId: null as string | null, amountCents: 10000 };
+const row = (id: string, overrides: Partial<typeof base> = {}) => ({ ...base, ...overrides, id });
+
+it('ranks full posted charges from the selected account in their actual statement periods', () => {
+  const statements = [statement('2026-10-26', '2026-09-27'), statement('2026-11-26')];
+  const all = filterByTab([
+    row('d1'), row('d2'), row('untagged', { categoryName: null, amountCents: 22000 }),
+    row('fee', { categoryName: 'Fees', amountCents: 20000 }),
+    row('other card', { ledgerAccountId: 'Amex' }), row('paid', { countsAsSpending: false }),
+    row('credit', { amountCents: -12000 }), row('zero', { amountCents: 0 }),
+    row('pending', { pending: true }), row('unverified', { unverified: true }),
+    row('cash tip', { alongsideOfId: 'd1', source: 'manual' }),
+    row('posts later', { postedDate: '2026-10-27', amountCents: 34567 }),
+    row('open cycle', { postedDate: '2026-11-27' }),
+  ], { kind: 'ledger', id: 'Discover' });
+  const [nov, oct] = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
+  expect(nov).toMatchObject({ from: '2026-10-27', closingDate: '2026-11-26', count: 1, total: 34567 });
+  expect(oct).toMatchObject({ count: 4, total: 62000, categories: [
+    { name: null, amount: 22000 }, { name: 'Dining', amount: 20000 }, { name: 'Fees', amount: 20000 },
+  ] });
+});
+
+it('keeps empty and unknown-start statements distinct without assigning unrelated rows', () => {
+  const statements = [statement('2026-09-26'), statement('2026-10-26'), statement('2026-11-26', '2026-11-03')];
+  const all = [row('old', { postedDate: '2026-09-20' }), row('gap', { postedDate: '2026-11-02' }), row('payment', { amountCents: -11000 })];
+  const report = statementSpending(statements, groupByPeriod({ all, visible: all, statements, purchaseDatedCsv: false }));
+  expect(report.map(s => [s.from, s.rowCount, s.total, s.categories])).toEqual([
+    ['2026-11-03', 0, 0, []], ['2026-09-27', 1, 0, []], [null, 0, 0, []],
+  ]);
+});

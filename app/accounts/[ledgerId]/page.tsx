@@ -7,6 +7,8 @@ import { currentCycle } from '@/lib/statement-cycles';
 import { cycleSummary } from '@/lib/cycle-summary';
 import { filterByTab } from '@/lib/expense-filters';
 import { groupByPeriod, statementComparison } from '@/lib/statement-periods';
+import { statementSpending } from '@/lib/statement-spending';
+import { StatementSpending } from '@/app/_components/statement-spending';
 import { explainDifference } from '@/lib/difference-explain';
 import { formatUSD, toCents } from '@/lib/money';
 import { differenceFacts } from '@/db/reviews';
@@ -186,6 +188,8 @@ export default async function AccountPage({
           })}
         </section>
       )}
+
+      <StatementSpending key={ledgerId} periods={statementSpending(ledger.statements, groups)} />
 
       <section id="periods" className="scroll-mt-16 space-y-2">
         <h2 className="text-base font-semibold">Statement periods</h2>
