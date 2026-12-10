@@ -13,7 +13,10 @@ export async function saveCardholder(ledger: string, ending: string, personId: s
   if (!input.success) return { error: 'Invalid cardholder assignment.' };
   return attempt('saveCardholder', async () => {
     const result = await setCardholder(ledger, ending, personId);
-    if ('ok' in result) revalidatePath(`/accounts/${ledger}`);
+    if ('ok' in result) {
+      revalidatePath(`/accounts/${ledger}`);
+      revalidatePath('/insights');
+    }
     return result;
   });
 }

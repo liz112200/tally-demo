@@ -8,16 +8,21 @@ import {
   desc,
   eq,
   inArray,
+  exists,
+  notExists,
+  type SQL,
   isNotNull,
   isNull,
   or,
   sql,
 } from 'drizzle-orm';
 import { db } from './index';
+import { transactionCardEnding } from './cardholders';
 import type { FlagHistoryItem } from '@/lib/flag-history';
 import {
   bankAccounts,
   bankCategoryMap,
+  cardholderAssignments,
   ledgerAccounts,
   syncSkippedRows,
   bankConnections,
@@ -1762,7 +1767,7 @@ export async function deleteReceiptByTransactionId(
 // ---- Insights (phase 7) ----
 
 // Both views use posted purchases from verified bank accounts, CSV imports and manual entries.
-function insightPurchases() {
+function insightPurchases(includePurchase?: SQL) {
   return db.select({
     id: transactions.id,
     description: transactions.descriptionRaw,
@@ -1781,6 +1786,7 @@ function insightPurchases() {
       isNull(transactions.deletedAt),
       eq(transactions.pending, false),
       or(isNull(transactions.bankAccountId), isNotNull(bankAccounts.verifiedAt)),
+      includePurchase,
     ));
 }
 
@@ -1790,7 +1796,16 @@ export async function getInsightRows(): Promise<InsightExpense[]> {
 }
 
 export async function getMyShareRows(): Promise<InsightExpense[]> {
-  const purchase = insightPurchases().as('purchase');
+  // A saved split always decides the owner's portion. Otherwise an explicit
+  // non-owner card assignment excludes the purchase. Unassigned endings
+  // and rows without a card ending retain the original full-amount default.
+  const assignedToOther = db.select({ one: sql`1` }).from(cardholderAssignments)
+    .innerJoin(persons, eq(persons.id, cardholderAssignments.personId))
+    .where(and(eq(persons.isOwner, false), eq(bankAccounts.type, 'credit'),
+      eq(cardholderAssignments.ledgerAccountId, bankAccounts.ledgerAccountId),
+      eq(cardholderAssignments.ending, transactionCardEnding)));
+  const savedSplit = db.select({ one: sql`1` }).from(splits).where(eq(splits.transactionId, transactions.id));
+  const purchase = insightPurchases(or(exists(savedSplit), notExists(assignedToOther))).as('purchase');
   // Saved shares include tax, tip and rounding. A settlement changes the balance
   // between people, never the original cost of the purchase.
   const ownerShares = db.select({ splitId: splitShares.splitId, amount: splitShares.amountCents })

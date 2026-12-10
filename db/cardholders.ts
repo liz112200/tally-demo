@@ -4,13 +4,13 @@ import { bankAccounts, cardholderAssignments, persons, transactions } from './sc
 
 // Never send raw bank metadata or use the account-level mask as a fallback.
 // Only a four-digit per-transaction card identifier is usable here.
-const endingSql = sql<string>`btrim(${transactions.providerRaw}->>'account_owner')`;
+export const transactionCardEnding = sql<string>`btrim(${transactions.providerRaw}->>'account_owner')`;
 const observed = (ledger: string) => and(eq(bankAccounts.ledgerAccountId, ledger), eq(bankAccounts.type, 'credit'),
-  isNull(transactions.deletedAt), sql`${endingSql} ~ '^[0-9]{4}$'`);
+  isNull(transactions.deletedAt), sql`${transactionCardEnding} ~ '^[0-9]{4}$'`);
 
 export async function getCardholders(ledger: string) {
   const [rows, saved] = await Promise.all([
-    db.select({ id: transactions.id, ending: endingSql }).from(transactions)
+    db.select({ id: transactions.id, ending: transactionCardEnding }).from(transactions)
       .innerJoin(bankAccounts, eq(transactions.bankAccountId, bankAccounts.id)).where(observed(ledger)),
     db.select({ ending: cardholderAssignments.ending, personId: persons.id, name: persons.name, archivedAt: persons.deletedAt })
       .from(cardholderAssignments).innerJoin(persons, eq(persons.id, cardholderAssignments.personId))
@@ -33,7 +33,7 @@ export async function setCardholder(ledger: string, ending: string, personId: st
       await tx.delete(cardholderAssignments).where(key);
     } else {
       const [known] = await tx.select({ id: transactions.id }).from(transactions)
-        .innerJoin(bankAccounts, eq(transactions.bankAccountId, bankAccounts.id)).where(and(observed(ledger), eq(endingSql, ending))).limit(1);
+        .innerJoin(bankAccounts, eq(transactions.bankAccountId, bankAccounts.id)).where(and(observed(ledger), eq(transactionCardEnding, ending))).limit(1);
       if (!known) {
         const [saved] = await tx.select({ ending: cardholderAssignments.ending }).from(cardholderAssignments).where(key);
         if (!saved) return { error: 'This card ending has not been seen on this account.' } as const;

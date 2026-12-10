@@ -45,7 +45,19 @@ test('sample and transaction share the Ledger editor and bulk assignments persis
 
 test('the ordinary split uses the same drawer and Escape returns to the ledger', async ({ page }) => {
   await page.goto('/expenses');
-  await page.getByRole('button', { name: /^Split / }).filter({ hasText: 'Split' }).first().click();
+  const split = page.getByRole('button', { name: /^Split / }).filter({ hasText: 'Split' }).first();
+  // The latest demo month can contain only transfers and already-split purchases.
+  const months = page.getByRole('button', { name: / · \d+ rows?$/ });
+  await expect(months.first()).toBeVisible();
+  for (const month of await months.all()) {
+    if (await split.count()) break;
+    if (await month.getAttribute('aria-expanded') === 'false') {
+      await month.click();
+      await expect(month).toHaveAttribute('aria-expanded', 'true');
+    }
+  }
+  await expect(split).toBeVisible();
+  await split.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Split method')).toHaveValue('equal');
   const people = dialog.getByRole('group', { name: 'Participants' });

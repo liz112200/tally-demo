@@ -27,7 +27,7 @@ function CardEnding({ ledger, card, people }: { ledger: string; card: HolderCard
 export function CardholderSettings({ ledger, setup }: { ledger: string; setup: HolderSetup }) {
   return <section id="cardholders" className="scroll-mt-4 space-y-2 rounded-xl border bg-card p-4 text-sm">
     <h2 className="text-base font-semibold">Cardholders</h2>
-    <p className="text-muted-foreground">Assign each card ending to the person who uses it. This applies to past and future charges on this account. Splits and balances stay unchanged.</p>
+    <p className="text-muted-foreground">Assign each card ending to the person who uses it. This applies to past and future charges. Insights excludes another cardholder’s purchases from My share unless a saved split gives you a share. Your splits and balances stay unchanged.</p>
     {setup.cards.map(card => <CardEnding key={card.ending + ':' + card.personId} ledger={ledger} card={card} people={setup.people} />)}
     <a href="/people" className="inline-block py-1 text-xs underline">Manage people</a>
   </section>;

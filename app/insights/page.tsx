@@ -33,7 +33,7 @@ export default async function InsightsPage({
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Insights</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {view === 'share' ? 'Your portion, including purchases others covered.' : 'Purchases you covered, before splitting.'}
+            {view === 'share' ? 'Your portion, including purchases others covered. For another cardholder’s purchases, only your saved split share counts.' : 'Purchases you covered, before splitting.'}
           </p>
         </div>
         <nav
