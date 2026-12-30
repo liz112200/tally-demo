@@ -54,7 +54,7 @@ export type PaperSettings = Record<keyof typeof paperControls, number>;
 export const defaultPaperSettings: PaperSettings = { ink: 100, size: 100 };
 
 export function paperStyle({ ink, size } = defaultPaperSettings) {
-  return { '--paper-ink': ink / 100, '--paper-scale': size / 100 } as import('react').CSSProperties;
+  return { '--paper-ink': ink / 100, '--paper-scale': size / 100 } as React.CSSProperties;
 }
 
 // Store adjustments alongside the design in share_links.paper. Default settings
