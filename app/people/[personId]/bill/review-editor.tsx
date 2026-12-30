@@ -177,8 +177,8 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
     <div className="review-layout">
       <fieldset disabled={working} className="min-w-0 space-y-5">
         <h2>Review with {data.name}</h2>
-        {previous && <section className="review-section space-y-3">
-          <fieldset>
+        <section className="review-section space-y-3">
+          {previous && <fieldset>
             <legend className="mb-2 text-sm font-medium">Receipt format</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {(['running', 'outstanding'] as const).map(format =>
@@ -191,23 +191,32 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
                   </span>
                 </label>)}
             </div>
-          </fieldset>
-          {running && <fieldset className="space-y-2 text-sm">
-            <legend className="mb-2 font-medium">Display options</legend>
-            {displayOption('showPrevious', 'Show previous balance')}
-            {displayOption('showItems', 'Show new expense details')}
-            {displayOption('showPayments', 'Show individual payments and dates')}
-            {displayOption('showLink', 'Link to previous bill', !previous.token || !preferences.showPrevious)}
-            {displayOption('showAllocations', 'Show how payments were applied')}
-            {preferences.showAllocations && <p className="text-xs text-muted-foreground">Payment details include the names of paid expenses.</p>}
-            <p className="text-xs text-muted-foreground">Hiding details keeps the total the same. To change the total, choose items below.</p>
           </fieldset>}
-          {(!running || preferences.showItems) && <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="accent-primary" checked={grouped} onChange={e => setGrouped(e.target.checked)} />
-            Group expenses by category
-          </label>}
+          <fieldset className="space-y-2 text-sm">
+            <legend className="mb-2 font-medium">Display options</legend>
+            {running && displayOption('showPrevious', 'Show previous balance')}
+            {running && displayOption('showItems', 'Show new expense details')}
+            {(!running || preferences.showItems) && <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" className="accent-primary" checked={grouped} onChange={e => setGrouped(e.target.checked)} />
+                Group expenses by category
+              </label>
+              {displayOption('showProducts', 'Allow expanding product details')}
+              <div className="ml-5 space-y-1">
+                {displayOption('expandProducts', 'Expand all purchases automatically', !preferences.showProducts)}
+                <p className="text-xs text-muted-foreground">Itemized purchases only. Shows {data.name}’s products, prices and share, without other buyers’ names.</p>
+              </div>
+            </>}
+            {running && previous && <>
+              {displayOption('showPayments', 'Show individual payments and dates')}
+              {displayOption('showLink', 'Link to previous bill', !previous.token || !preferences.showPrevious)}
+              {displayOption('showAllocations', 'Show how payments were applied')}
+              {preferences.showAllocations && <p className="text-xs text-muted-foreground">Payment details include the names of paid expenses.</p>}
+              <p className="text-xs text-muted-foreground">Hiding details keeps the total the same. To change the total, choose items below.</p>
+            </>}
+          </fieldset>
           <p className="text-xs text-muted-foreground">Creating a link saves these settings and the bill style for {data.name}.</p>
-        </section>}
+        </section>
         {question && <section className="review-section" aria-label="Older bill matches">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2>{question.item.candidates!.length === 1 ? 'Same purchase?' : 'Which expense was on this bill?'}</h2>

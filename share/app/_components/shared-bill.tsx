@@ -1,7 +1,7 @@
 import { billHref } from '../../../lib/share-summary';
 import { guestCopy } from '../../../lib/bill-design';
-import { receiptAllocations, receiptLines, receiptRounding, recipientSnapshot } from '../../../lib/bill-display';
-import type { BillSnapshot, PreviousBalance, ShareSnapshotLine, RunningStatement, StatementRow } from '../../../lib/bill-snapshot';
+import { purchaseAmounts, receiptAllocations, receiptDescription, receiptLines, receiptRounding, recipientSnapshot } from '../../../lib/bill-display';
+import type { BillSnapshot, PreviousBalance, PurchaseDetails, ShareSnapshotLine, RunningStatement, StatementRow } from '../../../lib/bill-snapshot';
 import { formatPayableUSD as formatUSD, toCents } from '../../../lib/money';
 
 function monthDay(date: string): string {
@@ -13,7 +13,44 @@ function ReceiptDate({ date }: { date: string }) {
   return <time dateTime={date} title={date} aria-label={date} className="w-11 shrink-0 font-mono text-xs text-muted-foreground">{monthDay(date)}</time>;
 }
 
-function LineRow({ line }: { line: ShareSnapshotLine }) {
+type DisplayLine = ShareSnapshotLine & { exact: number };
+
+function PurchaseRow({ line, purchase }: { line: DisplayLine; purchase: PurchaseDetails }) {
+  const { products, expanded } = purchase;
+  const { amounts, tax, tip, subtotal, applied, rounding } = purchaseAmounts(purchase, line.exact, line.outstandingCents);
+  const partial = applied !== 0 || rounding !== 0;
+  return <li className="border-t text-sm first:border-t-0">
+    <details className="bill-purchase" open={expanded}>
+      <summary>
+        <ReceiptDate date={line.date} />
+        <span className="min-w-0 flex-1 break-words">{line.description}
+          <small className="product-count">{products.length} {products.length === 1 ? 'product' : 'products'}{partial && ' · remaining'}</small>
+        </span>
+        <span className="shrink-0 font-mono">{money(line.outstandingCents)}</span>
+      </summary>
+      <dl>
+        <div className="text-xs text-muted-foreground"><dt>Product</dt><dd>Your share</dd></div>
+        {products.map((product, index) => <div key={index}>
+          <dt>{receiptDescription(product.description)}
+            <small>{product.participants === 1 ? 'All yours' : money(product.price) + ' total · Split ' + product.participants + ' ways'}</small>
+          </dt>
+          <dd>{money(amounts[index])}</dd>
+        </div>)}
+        {purchase.tax > 0 && <div><dt>Tax</dt><dd>{money(tax)}</dd></div>}
+        {purchase.tip > 0 && <div><dt>Tip</dt><dd>{money(tip)}</dd></div>}
+        {partial && <>
+          <div><dt>Original share</dt><dd>{money(subtotal)}</dd></div>
+          <div><dt>Payments and credits</dt><dd>{money(-applied)}</dd></div>
+          {rounding !== 0 && <div><dt>Rounding</dt><dd>{money(rounding)}</dd></div>}
+          <div className="font-medium"><dt>Remaining</dt><dd>{money(line.outstandingCents)}</dd></div>
+        </>}
+      </dl>
+    </details>
+  </li>;
+}
+
+function LineRow({ line }: { line: DisplayLine }) {
+  if (line.purchase?.products.length) return <PurchaseRow line={line} purchase={line.purchase} />;
   return (
     <li className="flex items-baseline gap-3 border-t py-2 text-sm first:border-t-0">
       <ReceiptDate date={line.date} />
@@ -50,7 +87,7 @@ function Section({
   const lines = receiptLines(exactLines);
 
   const order: string[] = [];
-  const byCategory = new Map<string, ShareSnapshotLine[]>();
+  const byCategory = new Map<string, DisplayLine[]>();
   if (grouped) {
     for (const l of lines) {
       const key = l.category ?? 'Uncategorized';

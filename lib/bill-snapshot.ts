@@ -1,10 +1,19 @@
 import type { BillDesign } from './bill-design';
 
+// Only the recipient's products. The public viewer never reads a source receipt.
+export type PurchaseDetails = {
+  products: { description: string; price: number; participants: number; share: number }[];
+  tax: number;
+  tip: number;
+  expanded?: boolean;
+};
+
 export type ShareSnapshotLine = {
   date: string;
   description: string;
   outstandingCents: number;
   category: string | null;
+  purchase?: PurchaseDetails;
   pickedPayment?: number;
   carried?: { date: string; previous: number; cash: number; adjustment: number };
 };

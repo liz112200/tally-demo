@@ -1,19 +1,56 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { and, asc, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from './index';
-import { persons, settlements, settlementAllocations as allocations, shareLinks } from './schema';
-import { getDebtShares, type Tx } from './queries';
+import { persons, settlements, settlementAllocations as allocations, shareLinks, splits, receipts, receiptItems, receiptItemAssignments } from './schema';
+import { getDebtShares, type DebtShareRow, type Tx } from './queries';
+import { purchaseDetails, type PurchaseItem } from '@/lib/bill-products';
 import type { BillReview, PriorItem, ReviewPayment } from '@/lib/bill-review';
 import type { ShareSnapshotLine } from '@/lib/bill-snapshot';
 import { matchOlderBill, type ShareHistory } from '@/lib/older-bill-matches';
 import { readBillDesign } from '@/lib/bill-design';
 import { shareStatus } from '@/lib/allocations';
 
+// Load all item splits in one batch, including purchases paid off between
+// bills. Only the recipient's projected lines leave this read transaction.
+async function readPurchases(tx: Tx, rows: DebtShareRow[]) {
+  const eligible = rows.filter(row => row.direction === 'incoming' && row.method === 'item');
+  const purchases = new Map<string, ShareSnapshotLine['purchase']>();
+  if (!eligible.length) return purchases;
+  const people = await tx.select({ id: persons.id }).from(persons).orderBy(asc(persons.createdAt));
+  const personOrder = people.map(p => p.id);
+  const records = await tx.select({
+    split: splits.id, ownerId: splits.payerPersonId, tax: splits.taxCents, tip: splits.tipCents,
+    id: receiptItems.id, description: receiptItems.description, price: receiptItems.amountCents,
+    buyer: receiptItemAssignments.personId,
+  }).from(splits)
+    .innerJoin(receipts, eq(receipts.transactionId, splits.transactionId))
+    .innerJoin(receiptItems, eq(receiptItems.receiptId, receipts.id))
+    .leftJoin(receiptItemAssignments, eq(receiptItemAssignments.receiptItemId, receiptItems.id))
+    .where(inArray(splits.id, eligible.map(row => row.splitId)))
+    .orderBy(asc(receiptItems.position), asc(receiptItems.id));
+  const grouped = new Map<string, { ownerId: string; tax: number; tip: number; items: Map<string, PurchaseItem> }>();
+  for (const { split, ownerId, tax, tip, id, description, price, buyer } of records) {
+    const group = grouped.get(split) ?? { ownerId, tax, tip, items: new Map<string, PurchaseItem>() };
+    const item = group.items.get(id) ?? { description, amountCents: price, assigneePersonIds: [] as string[] };
+    if (buyer) item.assigneePersonIds.push(buyer);
+    group.items.set(id, item);
+    grouped.set(split, group);
+  }
+  for (const row of eligible) {
+    const group = grouped.get(row.splitId);
+    if (group) purchases.set(row.shareId, purchaseDetails({
+      ...group, items: [...group.items.values()], personOrder, personId: row.counterpartyId, original: row.amountCents,
+    }));
+  }
+  return purchases;
+}
+
 export async function readBillReview(tx: Tx, personId: string) {
   const [person] = await tx.select({ name: persons.name, owner: persons.isOwner, createdAt: persons.createdAt }).from(persons).where(eq(persons.id, personId));
   if (!person || person.owner) return null;
   const rows = await getDebtShares(tx, personId);
+  const purchases = await readPurchases(tx, rows);
   const history = new Map<string, ShareHistory>(rows.map(row => [row.shareId, {
     createdAt: row.splitCreatedAt.toISOString(), allocations: [],
   }]));
@@ -61,6 +98,7 @@ export async function readBillReview(tx: Tx, personId: string) {
     items: rows.reverse().map(row => ({
       createdAt: row.splitCreatedAt.toISOString(), original: row.amountCents,
       shareId: row.shareId, payments: cash.get(row.shareId)?.payments ?? [],
+      purchase: purchases.get(row.shareId),
       cash: cash.get(row.shareId)?.total ?? 0, pickedCash: cash.get(row.shareId)?.picked ?? 0, allocated: row.allocatedCents,
       date: row.date, description: row.merchantLabel || row.description, category: row.categoryName,
       outstandingCents: shareStatus(row).outstandingCents, side: row.direction === 'incoming' ? 'owed' : 'owing',

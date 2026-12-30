@@ -1,5 +1,5 @@
 import type { BillSnapshot, PreviousBalance, ShareSnapshotLine } from './bill-snapshot';
-import { recipientSnapshot } from './bill-display';
+import { includeProducts, recipientSnapshot } from './bill-display';
 import { runningStatement } from './running-balance';
 import type { BillDesign } from './bill-design';
 
@@ -16,6 +16,8 @@ export type BillPreferences = {
   showPayments: boolean;
   showLink: boolean;
   showAllocations: boolean;
+  showProducts: boolean;
+  expandProducts: boolean;
 };
 export type ReviewState = {
   preferences: BillPreferences;
@@ -30,9 +32,9 @@ export type BillReview = {
 
 export function billPreferences(data: BillReview): BillPreferences {
   const { format, showPrevious = true, showItems = true, showPayments = true,
-    showLink = true, showAllocations = false } = data.preferences ?? {};
+    showLink = true, showAllocations = false, showProducts = true, expandProducts = false } = data.preferences ?? {};
   return { format: data.bills.length ? format ?? 'running' : undefined,
-    showPrevious, showItems, showPayments, showLink, showAllocations };
+    showPrevious, showItems, showPayments, showLink, showAllocations, showProducts, expandProducts };
 }
 
 export function compareBills(data: BillReview, billId: string) {
@@ -153,7 +155,7 @@ export function composeBill(data: BillReview, comparison: ReturnType<typeof comp
       if (item.side !== side || !selected.has(item.shareId) || comparison.held.has(item.shareId)) continue;
       const { date, description, category, outstandingCents } = item;
       snapshot[side].push(preferences
-        ? { date, description, category, outstandingCents }
+        ? { date, description, category, outstandingCents, ...(!running && includeProducts(item, preferences)) }
         : billLine(item, comparison.known.get(item.shareId)));
       snapshot[side === 'owed' ? 'owedCents' : 'owingCents'] += item.outstandingCents;
       sources.push({ shareId: item.shareId, cash: item.cash, pickedCash: item.pickedCash ?? 0, allocated: item.allocated, paymentIds: item.payments?.map(payment => payment.id) });

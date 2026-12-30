@@ -1,4 +1,5 @@
-import type { BillSnapshot, StatementRow } from './bill-snapshot';
+import type { BillSnapshot, PurchaseDetails, ShareSnapshotLine, StatementRow } from './bill-snapshot';
+import type { BillPreferences } from './bill-review';
 import { MINOR_UNITS_PER_CENT as cent, roundHalfEvenToCents, toCents } from './money';
 
 // Keep the recipient's name, but omit the bank reference and any alias
@@ -13,6 +14,12 @@ export function receiptDescription(description: string) {
 
 export function maskDescriptions<T extends { description: string }>(lines: readonly T[]) {
   return lines.map(line => ({ ...line, description: receiptDescription(line.description) }));
+}
+
+export function includeProducts(line: ShareSnapshotLine, options: BillPreferences) {
+  return options.showProducts && line.purchase
+    ? { purchase: { ...line.purchase, expanded: options.expandProducts } }
+    : {};
 }
 
 // Only recipient-facing fields are transformed. Private matching data and
@@ -44,9 +51,9 @@ export function receiptRounding(amounts: readonly number[]) {
 
 // Work in integer mills. Round the section once, then give leftover cents
 // to the largest fractions. Prefer half-even on ties, then receipt order.
-export function receiptAmounts(amounts: readonly number[]) {
+export function receiptAmounts(amounts: readonly number[], target = payable(sum(amounts))) {
   const floors = amounts.map(amount => Math.floor(amount / cent) * cent);
-  const extra = (payable(sum(amounts)) - sum(floors)) / cent;
+  const extra = (target - sum(floors)) / cent;
   if (extra) {
     const ranked = amounts.map((amount, index) => ({
       index, fraction: amount - floors[index], roundUp: payable(amount) - floors[index],
@@ -58,7 +65,19 @@ export function receiptAmounts(amounts: readonly number[]) {
 
 export function receiptLines<T extends { outstandingCents: number }>(lines: readonly T[]) {
   const amounts = receiptAmounts(lines.map(line => line.outstandingCents));
-  return lines.map((line, i) => ({ ...line, outstandingCents: amounts[i] }));
+  return lines.map((line, i) => ({ ...line, exact: line.outstandingCents, outstandingCents: amounts[i] }));
+}
+
+// The parent may have received a rounding cent from another purchase.
+// Payments reduce the outstanding balance, never a particular product.
+export function purchaseAmounts(purchase: PurchaseDetails, exact: number, displayed: number) {
+  const components = [...purchase.products.map(product => product.share), purchase.tax, purchase.tip];
+  const original = sum(components);
+  const applied = original - exact;
+  const subtotal = applied ? payable(original) : displayed;
+  const amounts = receiptAmounts(components, subtotal);
+  const [tax, tip] = amounts.splice(purchase.products.length);
+  return { amounts, tax, tip, subtotal, applied: payable(applied), rounding: displayed - subtotal + payable(applied) };
 }
 
 export function receiptAllocations(rows: StatementRow[]) {

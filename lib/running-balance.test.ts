@@ -26,6 +26,33 @@ function draft(data: BillReview, options: Partial<BillPreferences> = {}, selecti
 }
 const rows = (data: BillReview) => draft(data).snapshot.statement!.rows.map(r => [r.label, r.amount]);
 
+test('expansion explains the original purchase and keeps later payments separate', () => {
+  const purchase = { products: [{ description: 'Coffee', price: 8000, participants: 2, share: 4000 }], tax: 500, tip: 500 };
+  const data = example(10000, [item('old', 10000), { ...item('groceries', 5000, 2000), purchase }]);
+  const render = (options: Partial<BillPreferences>) => {
+    const { snapshot } = draft(data, options, ['old', 'groceries']);
+    return renderToStaticMarkup(createElement(SharedBill, { snapshot, billBase: null }));
+  };
+  expect(billPreferences(data)).toMatchObject({ showProducts: true, expandProducts: false });
+  const html = render({});
+  expect(html).toContain('Coffee');
+  expect(html).toContain('$8.00 total · Split 2 ways');
+  expect(html).toContain('You paid');
+  expect(html).not.toContain('Payments and credits');
+  expect(html).not.toContain('<details class="bill-purchase" open');
+  expect(render({ expandProducts: true })).toContain('<details class="bill-purchase" open');
+  for (const options of [{ showProducts: false }, { showItems: false }]) {
+    expect(JSON.stringify(draft(data, options).snapshot)).not.toContain('Coffee');
+    expect(render(options)).not.toContain('bill-purchase');
+  }
+  const partial = render({ format: 'outstanding' });
+  expect(partial).toContain('Original share</dt><dd>$5.00');
+  expect(partial).toContain('Payments and credits</dt><dd>-$2.00');
+  expect(partial).toContain('Remaining</dt><dd>$3.00');
+  const cleared = example(10000, [item('old', 10000), { ...item('groceries', 5000, 5000), purchase }]);
+  expect(draft(cleared).snapshot.statement!.owed[0].purchase?.products).toEqual(purchase.products);
+});
+
 test('published details balance across open and cleared shares without changing the exact ledger', () => {
   const description = 'Zelle payment to Sam (SJ) 12345678901';
   const data = example(10000, [item('old', 10000), item('open', 4995), { ...item('paid', 4995, 4995), description }]);

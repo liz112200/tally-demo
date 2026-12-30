@@ -1,5 +1,6 @@
 import type { BillPreferences, BillReview, ReviewItem, ReviewPayment, ReviewSource, compareBills } from './bill-review';
 import type { RunningStatement, StatementRow } from './bill-snapshot';
+import { includeProducts } from './bill-display';
 
 type Comparison = ReturnType<typeof compareBills>;
 const sign = (side: ReviewItem['side']) => side === 'owed' ? 1 : -1;
@@ -74,7 +75,7 @@ export function runningStatement(data: BillReview, view: Comparison, selected: S
     adjustments += sign(item.side) * (item.outstandingCents - original + applied(item));
     if (options.showItems) {
       const { date, description, category } = item;
-      statement[item.side].push({ date, description, category, outstandingCents: original });
+      statement[item.side].push({ date, description, category, outstandingCents: original, ...includeProducts(item, options) });
     }
   }
   for (const item of [...view.open, ...view.earlierCleared]) {

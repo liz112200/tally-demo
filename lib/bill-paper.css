@@ -32,3 +32,22 @@ html[data-passbook] .shared-check.bill-paper:not([data-paper=classic]) { padding
 
 .shared-check > .previous-bills { border-top:1px dashed var(--ticket-rule); padding-top:1rem }
 .shared-check .previous-bills > section:first-of-type { border-top:0; padding-top:0 }
+
+.shared-check .bill-purchase > summary {
+  display: flex; align-items: baseline; gap: .75rem; min-height: 44px; padding: .5rem 0;
+  cursor: pointer; list-style: none; color: inherit; font-size: inherit;
+}
+.bill-purchase summary::-webkit-details-marker { display: none }
+.bill-purchase small { display: block; margin-top: .12rem; font-size: .75rem; color: var(--muted-foreground) }
+.bill-purchase .product-count { color: var(--stamp) }
+.bill-purchase .product-count::before {
+  display: inline-block; content: ''; width: .42rem; height: .42rem; margin: 0 .5rem .08rem .1rem;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+.bill-purchase[open] .product-count::before { transform: rotate(45deg) translateY(-.12rem) }
+.bill-purchase dl { border-left: 2px solid var(--ticket-rule); padding-left: .8rem; margin: .2rem 0 .85rem clamp(.3rem, 5vw, 2.7rem) }
+.bill-purchase dl > div { display: flex; gap: .5rem; justify-content: space-between; align-items: baseline; padding: .4rem 0 }
+.bill-purchase dl > div + div { border-top: 1px solid var(--border) }
+.bill-purchase dt { min-width: 0; overflow-wrap: anywhere }
+.bill-purchase dd { flex-shrink: 0; font-variant-numeric: tabular-nums }
+.bill-purchase dl > div + div dd { font-family: var(--font-mono), monospace }

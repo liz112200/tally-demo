@@ -19,6 +19,8 @@ const inputSchema = z.object({
     format: z.enum(['running', 'outstanding']).optional(),
     showPrevious: z.boolean(), showItems: z.boolean(), showPayments: z.boolean(),
     showLink: z.boolean(), showAllocations: z.boolean(),
+    // A stale editor that never previewed products must not disclose them.
+    showProducts: z.boolean().default(false), expandProducts: z.boolean().default(false),
   }).optional(), // Already-open editors from before format selection.
   selected: z.array(z.uuid()).max(1000), version: z.string().length(64),
   paper: z.enum(Object.keys(billDesigns) as [BillDesign, ...BillDesign[]]), grouped: z.boolean(),
