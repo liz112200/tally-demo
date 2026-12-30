@@ -15,14 +15,19 @@ import { shareLinks } from '@/db/schema';
 
 const inputSchema = z.object({
   personId: z.uuid(), requestId: z.uuid(), compareId: z.union([z.uuid(), z.literal('')]),
-  selected: z.array(z.uuid()).min(1).max(1000), version: z.string().length(64),
+  preferences: z.object({
+    format: z.enum(['running', 'outstanding']).optional(),
+    showPrevious: z.boolean(), showItems: z.boolean(), showPayments: z.boolean(),
+    showLink: z.boolean(), showAllocations: z.boolean(),
+  }).optional(), // Already-open editors from before format selection.
+  selected: z.array(z.uuid()).max(1000), version: z.string().length(64),
   paper: z.enum(Object.keys(billDesigns) as [BillDesign, ...BillDesign[]]), grouped: z.boolean(),
 });
 
 export async function publishReviewedBill(input: unknown) {
   await requireUser();
   const parsed = inputSchema.safeParse(input);
-  if (!parsed.success) return { error: 'Choose between 1 and 1,000 open items.' };
+  if (!parsed.success) return { error: 'Check the bill settings and choose up to 1,000 items.' };
   const base = await getBillLinkBase();
   if (base === null) return { error: 'Bill site unavailable.' };
   const draft = parsed.data;
@@ -40,10 +45,15 @@ export async function publishReviewedBill(input: unknown) {
       if (!latest || latest.version !== draft.version) return { stale: true as const };
       const comparison = compareBills(latest.data, draft.compareId);
       const selected = new Set(draft.selected);
-      const { snapshot, sources } = composeBill(latest.data, comparison, selected, draft.paper, draft.grouped, new Date());
+      if (draft.preferences?.format === 'running' && (!comparison.previous || comparison.previous !== latest.data.bills[0])) {
+        return { stale: true as const };
+      }
+      const { snapshot, sources, reviewState, canPublish } = composeBill(latest.data, comparison, selected, draft.paper, draft.grouped, new Date(), draft.preferences);
+      if (!canPublish) return { empty: true as const };
       if (sources.length !== selected.size || (draft.compareId && !comparison.previous)) return { stale: true as const };
-      return insertShareLink({ ...snapshot, review: { personId: draft.personId, sources, requestId: draft.requestId } }, tx);
+      return insertShareLink({ ...snapshot, reviewState, review: { personId: draft.personId, sources, requestId: draft.requestId } }, tx);
     }, { isolationLevel: 'repeatable read' });
+    if ('empty' in result) return { error: 'Include items or new payment activity to create a bill.' };
     if ('stale' in result) return { stale: true as const, error: 'The balance or bill history changed. Refresh the draft to review it.' };
     return saved(result.token);
   } catch {

@@ -6,10 +6,11 @@ import { Check, Link2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { BillDesignPicker } from '@/app/_components/bill-design-picker';
 import { demoSharingNote, guestCopy, type BillDesign } from '@/lib/bill-design';
-import { billLine, compareBills, composeBill, type BillReview, type ReviewItem, type ReviewSource } from '@/lib/bill-review';
+import { initialSelection } from '@/lib/running-balance';
+import { billPreferences, billLine, compareBills, composeBill, type BillReview, type ReviewItem, type ReviewSource } from '@/lib/bill-review';
 import { formatUSD, toCents } from '@/lib/money';
 import { guestCheckBalance } from '@/lib/share-summary';
-import { SharedBill } from '@/share/app/_components/shared-bill';
+import { SharedBill, StatementSummary } from '@/share/app/_components/shared-bill';
 import { confirmOlderBillItem, publishReviewedBill } from './actions';
 
 const money = (n: number) => formatUSD(toCents(n));
@@ -18,15 +19,31 @@ const sign = (i: {side: ReviewItem['side']}) => i.side === 'owed' ? 1 : -1;
 const net = (rows: {side: ReviewItem['side']; outstandingCents: number}[]) => rows.reduce((s, i) => s + sign(i) * i.outstandingCents, 0);
 const signed = (value: number) => guestCheckBalance(value) + ' ' + guestCopy.balance(value);
 
-export function ReviewEditor({ data: initialData, version: initialVersion, grouped, billBase, demo }: { data: BillReview; version: string; grouped: boolean; billBase: string | null; demo: boolean }) {
+export function ReviewEditor({ data: initialData, version: initialVersion, grouped: initialGrouped, billBase, demo }: { data: BillReview; version: string; grouped: boolean; billBase: string | null; demo: boolean }) {
   const [{ data, version }, setReview] = useState({ data: initialData, version: initialVersion });
   const [matchMessage, setMatchMessage] = useState('');
   const [undo, setUndo] = useState<{ billId: string; index: number } | null>(null);
   const [compareId, setCompareId] = useState(data.bills[0]?.id ?? '');
   const comparison = compareBills(data, compareId);
   const { previous, known, current, open, fresh } = comparison;
-  const [selected, setSelected] = useState(() => new Set(fresh.map(i => i.shareId)));
-  const [paper, setPaper] = useState<BillDesign>('classic');
+  const [preferences, setPreferences] = useState(() => billPreferences(data));
+  const running = preferences.format === 'running';
+  const [selected, setSelected] = useState(() => initialSelection(comparison, running));
+  const [grouped, setGrouped] = useState(data.preferences?.grouped ?? initialGrouped);
+  const [paper, setPaper] = useState<BillDesign>(data.preferences?.paper ?? 'classic');
+  function switchFormat(format: 'running' | 'outstanding') {
+    const latest = data.bills[0].id;
+    setCompareId(latest);
+    setPreferences(before => ({ ...before, format }));
+    setSelected(initialSelection(compareBills(data, latest), format === 'running'));
+  }
+  function displayOption(key: Exclude<keyof typeof preferences, 'format'>, label: string, disabled = false) {
+    return <label className="flex items-center gap-2 has-disabled:text-muted-foreground">
+      <input type="checkbox" className="accent-primary" disabled={disabled} checked={!disabled && preferences[key]}
+        onChange={e => setPreferences({ ...preferences, [key]: e.target.checked })} />
+      {label}
+    </label>;
+  }
   const [busyAction, setBusyAction] = useState<'match' | 'publish' | null>(null);
   const working = busyAction !== null;
   const [error, setError] = useState('');
@@ -36,10 +53,11 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
   const [previewOpen, setPreviewOpen] = useState(false);
   const request = useRef('');
   const [today] = useState(() => new Date());
-  const { snapshot } = composeBill(data, comparison, selected, paper, grouped, today);
+  const { snapshot, canPublish } = composeBill(data, comparison, selected, paper, grouped, today, preferences);
   const available = open.filter(i => !comparison.held.has(i.shareId));
   const carry = available.filter(i => known.get(i.shareId)?.billId === compareId);
   const other = available.filter(i => known.has(i.shareId) && known.get(i.shareId)?.billId !== compareId);
+  if (running) other.push(...comparison.earlierCleared);
   const historic = previous?.items ?? [];
   const closed = historic.filter(i => i.source && current.get(i.source.shareId)?.outstandingCents === 0);
   const unknown = historic.filter(i => !i.candidates?.length && (!i.source || !current.has(i.source.shareId)));
@@ -112,7 +130,9 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
           </span>
         </span>
         {comparing && <span className="review-before">{money(prior!.item.outstandingCents)}</span>}
-        <span className="review-amount">{money(i.outstandingCents)}</span>
+        <span className="review-amount">{money(i.outstandingCents)}
+          {running && !comparing && i.allocated > 0 && <small>{money(i.original ?? i.outstandingCents + i.allocated)} originally</small>}
+        </span>
       </label>;
     })}
   </div>;
@@ -130,11 +150,11 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
     </section>;
   }
   async function publish() {
-    if (working || !selected.size) return;
+    if (working || !canPublish) return;
     request.current ||= crypto.randomUUID();
     setBusyAction('publish'); setError('');
     try {
-      const result = await publishReviewedBill({ personId: data.personId, requestId: request.current, selected: [...selected], compareId, version, paper, grouped });
+      const result = await publishReviewedBill({ personId: data.personId, requestId: request.current, selected: [...selected], compareId, version, paper, grouped, preferences });
       if ('href' in result) setHref(result.href);
       else { setError(result.error ?? 'Please try again.'); setStale('stale' in result); }
     } catch { setError('Couldn’t confirm the link. Try again.'); }
@@ -146,7 +166,7 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
   }
   if (href) return <section className="mx-auto mt-8 max-w-md space-y-5">
     <span className="guest-stamp">Shared bill</span><h1>Bill ready</h1>
-    <p>{data.name} · {signed(snapshot.netCents)} · {selected.size} {selected.size === 1 ? 'item' : 'items'}</p>
+    <p>{data.name} · {signed(snapshot.netCents)}{selected.size > 0 && ` · ${selected.size} ${selected.size === 1 ? 'item' : 'items'}`}</p>
     <div className="flex flex-wrap gap-2"><Button onClick={copy}>{copied ? <Check /> : <Link2 />}{copied ? 'Link copied' : 'Copy link'}</Button>
       <a className={buttonVariants({variant:'outline'})} href={href} target="_blank" rel="noreferrer">Open bill</a></div>
     {error && <p role="status">{error} <a className="underline" href={href}>{new URL(href, location.origin).href}</a></p>}
@@ -157,6 +177,37 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
     <div className="review-layout">
       <fieldset disabled={working} className="min-w-0 space-y-5">
         <h2>Review with {data.name}</h2>
+        {previous && <section className="review-section space-y-3">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">Receipt format</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(['running', 'outstanding'] as const).map(format =>
+                <label key={format} className="flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm has-checked:border-primary has-checked:bg-muted/50">
+                  <input type="radio" name="format" value={format} className="mt-1 accent-primary"
+                    checked={preferences.format === format} onChange={() => switchFormat(format)} />
+                  <span>{format === 'running' ? 'Running balance' : 'Outstanding items only'}
+                    <small className="mt-1 block text-muted-foreground">{format === 'running'
+                      ? 'Show what changed since the last bill.' : 'Choose open expenses at their remaining amounts.'}</small>
+                  </span>
+                </label>)}
+            </div>
+          </fieldset>
+          {running && <fieldset className="space-y-2 text-sm">
+            <legend className="mb-2 font-medium">Display options</legend>
+            {displayOption('showPrevious', 'Show previous balance')}
+            {displayOption('showItems', 'Show new expense details')}
+            {displayOption('showPayments', 'Show individual payments and dates')}
+            {displayOption('showLink', 'Link to previous bill', !previous.token || !preferences.showPrevious)}
+            {displayOption('showAllocations', 'Show how payments were applied')}
+            {preferences.showAllocations && <p className="text-xs text-muted-foreground">Payment details include the names of paid expenses.</p>}
+            <p className="text-xs text-muted-foreground">Hiding details keeps the total the same. To change the total, choose items below.</p>
+          </fieldset>}
+          {(!running || preferences.showItems) && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="accent-primary" checked={grouped} onChange={e => setGrouped(e.target.checked)} />
+            Group expenses by category
+          </label>}
+          <p className="text-xs text-muted-foreground">Creating a link saves these settings and the bill style for {data.name}.</p>
+        </section>}
         {question && <section className="review-section" aria-label="Older bill matches">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2>{question.item.candidates!.length === 1 ? 'Same purchase?' : 'Which expense was on this bill?'}</h2>
@@ -192,13 +243,13 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
         </div>}
         {previous && <section className="review-section">
           <label className="grid gap-2">Previous bill
-            <select value={compareId} onChange={e => setCompareId(e.target.value)}>
+            <select disabled={running} value={compareId} onChange={e => setCompareId(e.target.value)}>
               {data.bills.map((b, index) => <option value={b.id} key={b.id}>{dateLabel(b.date)} · {signed(net(b.items))} · #{data.bills.length-index}</option>)}
             </select>
           </label>
           <p className="mt-3 text-sm">{historic.length} items · Original total <strong>{signed(net(historic))}</strong></p>
           {previous.items.some(i => i.recognized) && <p className="text-sm text-muted-foreground">{previous.items.filter(i => i.recognized).length} matched automatically to your expenses</p>}
-          {previous.tracked && <div className="text-sm text-muted-foreground">
+          {!running && previous.tracked && <div className="text-sm text-muted-foreground">
             {(['owed','owing'] as const).map(side => payment(side) > 0 && <p key={side}>{side === 'owed' ? 'Payments received' : 'Payments sent'} · {money(payment(side))}</p>)}
             {adjustment !== 0 && <p>Other balance changes · {money(adjustment)}</p>}
             <p>Still open · {signed(net(carry))}</p>
@@ -210,27 +261,27 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
           </details>}
         </section>}
         {section(previous?.tracked === false ? 'Current items to review' : 'New items', fresh, false)}
+        {running && section('New items already settled', comparison.cleared, false)}
         {section('From the previous bill', carry, true)}
         {section('On other earlier bills', other, true)}
-        {!open.length && <p>Everything is settled.</p>}
+        {!open.length && <p>{canPublish ? 'Everything is settled. You can share a paid-in-full receipt.' : 'Everything is settled.'}</p>}
       </fieldset>
       <section className="review-preview">
         <div className="flex items-center justify-between gap-3"><h2>Recipient preview</h2><BillDesignPicker design={paper} onChange={setPaper} name={data.name} net={snapshot.netCents} /></div>
         <div className="bill-proof bill-paper mt-3" data-paper={paper}><div className="bill-proof-body">
           <span className="guest-stamp">Shared bill</span><h3>{guestCopy.heading(data.name)}</h3>
-          {(['owed','owing'] as const).map(side => {
+          {snapshot.statement ? <StatementSummary statement={snapshot.statement} billBase={billBase} /> : (['owed','owing'] as const).map(side => {
             const lines = snapshot[side]; if (!lines.length) return null;
-            const subtotal = (carry: boolean) => lines.reduce((s,l) => s + (Boolean(l.carried) === carry ? l.outstandingCents : 0), 0);
-            return <div key={side} className="mb-3 text-sm"><b>{side === 'owed' ? 'What I paid' : 'What you paid'}</b>
-              {subtotal(true) > 0 && <div className="flex justify-between"><span>From earlier bills</span>{guestCheckBalance(subtotal(true))}</div>}
-              {subtotal(false) > 0 && <div className="flex justify-between"><span>Current items</span>{guestCheckBalance(subtotal(false))}</div>}
+            return <div key={side} className="mb-3 flex justify-between gap-2 text-sm">
+              <span>{side === 'owed' ? 'What I paid' : 'What you paid'}</span>
+              <span>{guestCheckBalance(side === 'owed' ? snapshot.owedCents : snapshot.owingCents)}</span>
             </div>;
           })}
           <p>Total <strong>{signed(snapshot.netCents)}</strong></p>
         </div></div>
-        {selected.size > 0 && <details onToggle={e => setPreviewOpen(e.currentTarget.open)}><summary>Full preview · {selected.size} items</summary>{previewOpen && <SharedBill embedded snapshot={snapshot} billBase={billBase} note={demo ? demoSharingNote : undefined} />}</details>}
-        <Button className="mt-4 w-full" disabled={!selected.size || working || stale || billBase === null} onClick={publish}><Link2 />{busyAction === 'publish' ? 'Creating…' : 'Create link'}</Button>
-        {!selected.size && open.length > 0 && <p className="mt-2 text-sm" role="status">Include at least one item to create a link.</p>}
+        {canPublish && <details onToggle={e => setPreviewOpen(e.currentTarget.open)}><summary>Full preview{selected.size > 0 && ` · ${selected.size} ${selected.size === 1 ? 'item' : 'items'}`}</summary>{previewOpen && <SharedBill embedded snapshot={snapshot} billBase={billBase} note={demo ? demoSharingNote : undefined} />}</details>}
+        <Button className="mt-4 w-full" disabled={!canPublish || working || stale || billBase === null} onClick={publish}><Link2 />{busyAction === 'publish' ? 'Creating…' : 'Create link'}</Button>
+        {!canPublish && open.length > 0 && <p className="mt-2 text-sm" role="status">Include at least one item to create a link.</p>}
         {error && <p role="alert" className="mt-2">{error} {stale && <Button variant="outline" onClick={() => window.location.reload()}>Refresh draft</Button>}</p>}
         <p className="mt-3 text-xs text-muted-foreground">{billBase === null ? 'Bill site unavailable.' : demo ? demoSharingNote : 'Recipients can view this bill on the separate bill site.'}</p>
       </section>

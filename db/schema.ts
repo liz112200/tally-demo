@@ -611,6 +611,8 @@ export const categorizationRules = pgTable(
 export const shareLinks = pgTable('share_links', {
   // Owner-only comparison metadata. The public viewer reads display lines only.
   reviewPersonId: uuid('review_person_id'),
+  reviewState: jsonb('review_state').$type<import('../lib/bill-review').ReviewState>(),
+  statement: jsonb('statement').$type<import('../lib/bill-snapshot').RunningStatement>(),
   previousBalances: jsonb('previous_balances').$type<import('../lib/bill-snapshot').PreviousBalance[]>(),
   reviewSources: jsonb('review_sources').$type<import('../lib/bill-review').StoredReviewSource[]>(),
   id: uuid('id').primaryKey().defaultRandom(),

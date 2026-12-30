@@ -35,7 +35,7 @@ test('the recipient opens the paper chosen in People in light and dark', async (
     await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'vinyl');
     await expect(page.getByText('Shared bill', { exact: true })).toBeVisible();
     await expect(page.locator('.shared-check')).toContainText(demoSharingNote);
-    await expect(page.locator('.shared-check section').first()).toContainText(/What (I|you) paid/);
+    await expect(page.locator('.shared-check')).toContainText('Previous balance');
   }
   await page.goto(url.pathname + '?paper=flowers');
   await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'vinyl');

@@ -1,4 +1,4 @@
-import { availablePreviousBalances, type BillSnapshot, type ShareSnapshotLine } from '../lib/bill-snapshot';
+import { availableStatement, availablePreviousBalances, type BillSnapshot, type ShareSnapshotLine } from '../lib/bill-snapshot';
 import { readBillDesign, type BillDesign } from '@/lib/bill-design';
 import 'server-only';
 import {
@@ -2238,27 +2238,34 @@ export async function insertShareLink(input: {
   groupedByCategory: boolean;
   owed: ShareSnapshotLine[];
   owing: ShareSnapshotLine[];
+  statement?: BillSnapshot['statement'];
+  reviewState?: import('../lib/bill-review').ReviewState;
   previousBalances?: BillSnapshot['previousBalances'];
   review?: { personId: string; sources: import('../lib/bill-review').ReviewSource[]; requestId: string };
 }, connection: Tx | typeof db = db): Promise<{ token: string }> {
   const token = generateShareToken();
   const sum = (ls: ShareSnapshotLine[]) =>
     ls.reduce((acc, l) => acc + l.outstandingCents, 0);
+  // Running receipts keep outstanding lines private. Their public item list
+  // contains the original charges, which cannot be used as the balance.
+  const { owed, owing } = input.reviewState?.lines ?? input;
   const [saved] = await connection.insert(shareLinks).values({
     id: input.review?.requestId,
     reviewPersonId: input.review?.personId,
     reviewSources: input.review?.sources,
     previousBalances: input.previousBalances,
+    statement: input.statement,
+    reviewState: input.reviewState,
     paper: input.paper,
     token,
     personName: input.personName,
     // Vestigial: a snapshot now carries both sides. Written as the dominant
     // direction so the column keeps a sane value for pre-0017 readers.
-    direction: sum(input.owed) >= sum(input.owing) ? 'they-owe-me' : 'i-owe-them',
+    direction: sum(owed) >= sum(owing) ? 'they-owe-me' : 'i-owe-them',
     groupedByCategory: input.groupedByCategory,
-    totalCents: sum(input.owed),
+    totalCents: sum(owed),
     lines: input.owed,
-    owingCents: sum(input.owing),
+    owingCents: sum(owing),
     owingLines: input.owing,
   }).returning({ token: shareLinks.token });
   return saved;
@@ -2303,12 +2310,15 @@ export async function getShareLinkByToken(
     .from(shareLinks)
     .where(and(eq(shareLinks.token, token), isNull(shareLinks.revokedAt)));
   if (!row) return null;
+  const statement = await availableStatement(row.statement, async token =>
+    (await db.select({ token: shareLinks.token }).from(shareLinks)
+      .where(and(eq(shareLinks.token, token), isNull(shareLinks.revokedAt)))).length > 0);
   const previousBalances = await availablePreviousBalances(row.previousBalances, tokens =>
     db.select({ token: shareLinks.token }).from(shareLinks)
       .where(and(inArray(shareLinks.token, tokens), isNull(shareLinks.revokedAt))));
   const publicLines = (lines: ShareSnapshotLine[]) => previousBalances?.length ? lines.filter(line => !line.carried) : lines;
   return {
-    previousBalances,
+    statement, previousBalances,
     token: row.token,
     paper: readBillDesign(row.paper),
     personName: row.personName,

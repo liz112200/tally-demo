@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test';
 
 test('history reuses the original bill link and can turn off just that link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  async function createBill() {
+  async function createBill(saved = false) {
     await page.goto('/people');
     await page.getByRole('button', { name: /Alex/, expanded: false }).click();
     await page.getByRole('link', { name: 'Create bill' }).click();
+    const outstanding = page.getByRole('radio', { name: /Outstanding items only/ });
+    if (saved) await expect(outstanding).toBeChecked();
+    else await outstanding.check();
     const earlierItems = page.locator('section.review-section').filter({ has: page.getByRole('heading', { name: /From the previous bill|On other earlier bills/ }) });
     const group = earlierItems.first();
     await group.getByText(/Compare items/).click();
@@ -20,7 +23,7 @@ test('history reuses the original bill link and can turn off just that link', as
     return page.evaluate(() => navigator.clipboard.readText());
   }
   const earlier = await createBill();
-  const original = await createBill();
+  const original = await createBill(true);
   expect(original).not.toBe(earlier);
 
   await page.getByRole('link', { name: 'Shared bill history' }).click();

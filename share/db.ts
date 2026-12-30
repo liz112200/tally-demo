@@ -1,5 +1,5 @@
 import { readBillDesign } from '@shared/bill-design';
-import { availablePreviousBalances, type BillSnapshot, type PreviousBalance, type ShareSnapshotLine } from '@shared/bill-snapshot';
+import { availableStatement, availablePreviousBalances, type BillSnapshot, type PreviousBalance, type ShareSnapshotLine } from '@shared/bill-snapshot';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -20,6 +20,7 @@ import {
 // parent app; migrations are owned there and never run from this project.
 const shareLinks = pgTable('share_links', {
   id: uuid('id').primaryKey(),
+  statement: jsonb('statement').$type<NonNullable<BillSnapshot['statement']>>(),
   previousBalances: jsonb('previous_balances').$type<PreviousBalance[]>(),
   paper: text('paper').notNull().default('classic'),
   token: text('token').notNull(),
@@ -47,12 +48,15 @@ export async function getSnapshot(token: string): Promise<BillSnapshot | null> {
     .from(shareLinks)
     .where(and(eq(shareLinks.token, token), isNull(shareLinks.revokedAt)));
   if (!row) return null;
+  const statement = await availableStatement(row.statement, async token =>
+    (await db.select({ token: shareLinks.token }).from(shareLinks)
+      .where(and(eq(shareLinks.token, token), isNull(shareLinks.revokedAt)))).length > 0);
   const previousBalances = await availablePreviousBalances(row.previousBalances, tokens =>
     db.select({ token: shareLinks.token }).from(shareLinks)
       .where(and(inArray(shareLinks.token, tokens), isNull(shareLinks.revokedAt))));
   const publicLines = (lines: ShareSnapshotLine[]) => previousBalances?.length ? lines.filter(line => !line.carried) : lines;
   return {
-    previousBalances,
+    statement, previousBalances,
     paper: readBillDesign(row.paper),
     personName: row.personName,
     groupedByCategory: row.groupedByCategory,

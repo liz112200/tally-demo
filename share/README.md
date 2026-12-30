@@ -32,3 +32,23 @@ Then set `NEXT_PUBLIC_SHARE_BASE_URL` on the *main* project to this
 project's domain, so share links are built against it.
 
 Migrations are owned by the parent app and are never run from here.
+
+### Running balance receipts
+
+Apply the parent app's `0043_running_balance` migration before deploying
+either app. Deploy this viewer first so it can display the new format
+before the main app starts publishing it. Earlier links keep their original
+layout.
+
+The first receipt lists outstanding items. Subsequent receipts default to
+a running balance based on the last published bill. Creating a link saves
+the format, detail settings, grouping and paper for that person. Choosing
+**Outstanding items only** starts with previously unbilled open items.
+Earlier open items can be included individually.
+
+For a running balance, `statement` holds the recipient's summary and any
+enabled details. The displayed expense amounts are original shares and
+payments appear separately. The main app checks the sum against the selected
+outstanding balance before publication. Keep `review_state` and
+`review_sources` private. They let the main app track hidden and settled
+items without sending those details to the recipient.

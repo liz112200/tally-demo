@@ -24,7 +24,24 @@ export type PreviousBalance = {
   assigned: { description: string; date: string; paid: number; remaining?: number }[];
 };
 
+// Signed from the recipient's perspective. Only details enabled at publication
+// belong here. Private item and payment identifiers stay in the review state.
+export type StatementRow = {
+  label: string;
+  amount: number;
+  date?: string;
+};
+export type RunningStatement = {
+  token?: string;
+  rows: StatementRow[];
+  allocations: StatementRow[];
+  credit?: { owed: number; owing: number };
+  owed: ShareSnapshotLine[];
+  owing: ShareSnapshotLine[];
+};
+
 export type BillSnapshot = {
+  statement?: RunningStatement;
   previousBalances?: PreviousBalance[];
   paper: BillDesign;
   personName: string;
@@ -51,4 +68,12 @@ export async function availablePreviousBalances(
   if (!tokens.length) return groups;
   const active = new Set((await activeTokens(tokens)).map(row => row.token));
   return groups.map(group => group.token && !active.has(group.token) ? { ...group, token: undefined } : group);
+}
+
+export async function availableStatement(
+  statement: RunningStatement | null,
+  active: (token: string) => Promise<boolean>,
+) {
+  if (!statement?.token || await active(statement.token)) return statement ?? undefined;
+  return { ...statement, token: undefined };
 }

@@ -1,6 +1,6 @@
 import { billHref } from '../../../lib/share-summary';
 import { guestCopy } from '../../../lib/bill-design';
-import type { BillSnapshot, PreviousBalance, ShareSnapshotLine } from '../../../lib/bill-snapshot';
+import type { BillSnapshot, PreviousBalance, ShareSnapshotLine, RunningStatement, StatementRow } from '../../../lib/bill-snapshot';
 import { formatPayableUSD as formatUSD, toCents } from '../../../lib/money';
 
 function monthDay(date: string): string {
@@ -141,8 +141,43 @@ function PreviousBillBalance({ group, billBase }: { group: PreviousBalance; bill
   </section>;
 }
 
+function StatementRows({ rows }: { rows: StatementRow[] }) {
+  return <dl className="divide-y text-sm">
+    {rows.map(({ label, date, amount }, index) =>
+      <div key={index} className="flex items-baseline justify-between gap-3 py-2">
+        <dt className="min-w-0 break-words">{label}{date && <span className="ml-2"><ReceiptDate date={date} /></span>}</dt>
+        <dd className="shrink-0 font-mono">{money(amount)}</dd>
+      </div>)}
+  </dl>;
+}
+
+export function StatementSummary({ statement, billBase }: { statement: RunningStatement; billBase: string | null }) {
+  const { credit, token } = statement;
+  return <div className="mb-4">
+    <StatementRows rows={statement.rows} />
+    {credit && <div className="border-t pt-2 text-sm">
+      {credit.owed > 0 && <p>Your available credit · {money(credit.owed)}</p>}
+      {credit.owing > 0 && <p>My available credit · {money(credit.owing)}</p>}
+    </div>}
+    {token && billBase !== null && <a className="mt-2 inline-block text-xs underline underline-offset-2" href={billHref(billBase, token)} rel="noreferrer">View previous bill</a>}
+  </div>;
+}
+
+function StatementDetails({ statement, grouped }: { statement: RunningStatement; grouped: boolean }) {
+  return <>
+    <Section title="New expenses · your share" totalCents={sum(statement.owed)} lines={statement.owed} grouped={grouped} />
+    <Section title="Expenses you covered · my share" totalCents={sum(statement.owing)} lines={statement.owing} grouped={grouped} />
+    {statement.allocations.length > 0 && <section className="previous-bills mb-4 pt-4">
+      <h2 className="font-medium">How payments were applied</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Included in the payments above.</p>
+      <StatementRows rows={statement.allocations.map(row => ({ ...row,
+        label: row.label + (row.amount > 0 ? ' · you paid' : ' · I paid'), amount: Math.abs(row.amount) }))} />
+    </section>}
+  </>;
+}
+
 export function SharedBill({ snapshot, billBase, note, embedded = false }: { snapshot: BillSnapshot; billBase: string | null; note?: string; embedded?: boolean }) {
-  const { personName, owed, owing, owedCents, owingCents, netCents } = snapshot;
+  const { statement, personName, owed, owing, owedCents, owingCents, netCents } = snapshot;
   const balances = snapshot.previousBalances ?? [];
   const hasPrevious = balances.length > 0;
   const newOwed = hasPrevious ? owed.filter(line => !line.carried) : owed;
@@ -159,7 +194,7 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
           {guestCopy.heading(personName)}
         </Title>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          {hasPrevious ? 'Shared ' : `${itemCount} open item${itemCount === 1 ? '' : 's'} · shared `}
+          {statement || hasPrevious ? 'Shared ' : `${itemCount} open item${itemCount === 1 ? '' : 's'} · shared `}
           {snapshot.createdAt.toISOString().slice(0, 10)}
         </p>
       </header>
@@ -167,10 +202,10 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
       {/* The net leads, because it is the number the reader can act on. */}
       <div className="mb-5 rounded-xl border bg-card px-4 py-3">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          Total: <strong className="font-mono text-3xl">{formatUSD(toCents(Math.abs(netCents)))}</strong>
-          <span className="text-muted-foreground">{guestCopy.balance(netCents)}</span>
+          {statement ? (netCents === 0 ? 'Paid in full' : netCents > 0 ? 'You owe' : 'I owe you') : 'Total:'} <strong className="font-mono text-3xl">{formatUSD(toCents(Math.abs(netCents)))}</strong>
+          {!statement && <span className="text-muted-foreground">{guestCopy.balance(netCents)}</span>}
         </p>
-        {!hasPrevious && [...owed,...owing].some(line => line.carried) && <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+        {!statement && !hasPrevious && [...owed,...owing].some(line => line.carried) && <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
           {[true, false].map(carried => {
             const sum = (lines: ShareSnapshotLine[]) => lines.filter(l => Boolean(l.carried) === carried).reduce((s,l) => s + l.outstandingCents, 0);
             const amount = sum(owed) - sum(owing);
@@ -179,6 +214,10 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
         </div>}
       </div>
 
+      {statement ? <>
+        <StatementSummary statement={statement} billBase={billBase} />
+        <StatementDetails statement={statement} grouped={snapshot.groupedByCategory} />
+      </> : <>
       {hasPrevious && itemCount > 0 && <h2 className="mb-3 font-medium">New entries</h2>}
       <Section
         title={guestCopy.coveredByMe}
@@ -197,6 +236,7 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
         <h2 className="mb-3 font-medium">From earlier bills</h2>
         {balances.map((group, index) => <PreviousBillBalance key={index} group={group} billBase={billBase} />)}
       </div>}
+      </>}
       <p className="mt-5 text-xs text-muted-foreground">
         {note ?? 'Amounts are from the day this bill was shared.'}
       </p>
