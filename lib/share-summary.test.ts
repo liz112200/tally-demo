@@ -135,6 +135,28 @@ describe('buildShareSummary', () => {
   it('shows sub-cent amounts rounded to the cent, half to even', () => {
     expect(summary({ owed: [line({ outstandingCents: 80_765 })] })).toContain('$80.76');
   });
+
+  it('accounts for opposite sides that round differently from the net', () => {
+    const text = summary({ owed: [line({ outstandingCents: 4995 })], owing: [line({ outstandingCents: 1005 })] });
+    expect(text).toContain('Rounding: -$0.01');
+    expect(text).toContain('Net: you owe me $3.99');
+  });
+
+  it('balances category subtotals and masks references in the full message and teaser', () => {
+    const owing = [
+      line({ category: 'Lunch', description: 'Zelle to Sam 12345678901', outstandingCents: 4995 }),
+      line({ category: 'Dinner', description: 'Pizza', outstandingCents: 4995 }),
+    ];
+    const text = summary({ owing, groupBy: 'category' });
+    expect(text).toContain('What I owe you (2 items) — $9.99');
+    expect(text).toContain('Lunch ($5.00)');
+    expect(text).toContain('Dinner ($4.99)');
+    expect(text).toContain('Pizza — $4.99');
+    for (const message of [text, summary({ owing, limit: 1 })]) {
+      expect(message).toContain('Zelle to Sam •••• — $5.00');
+      expect(message).not.toContain('12345678901');
+    }
+  });
 });
 
 describe('bill destinations', () => {

@@ -26,6 +26,34 @@ function draft(data: BillReview, options: Partial<BillPreferences> = {}, selecti
 }
 const rows = (data: BillReview) => draft(data).snapshot.statement!.rows.map(r => [r.label, r.amount]);
 
+test('published details balance across open and cleared shares without changing the exact ledger', () => {
+  const description = 'Zelle payment to Sam (SJ) 12345678901';
+  const data = example(10000, [item('old', 10000), item('open', 4995), { ...item('paid', 4995, 4995), description }]);
+  const { snapshot, reviewState } = draft(data, { showAllocations: true });
+  const statement = snapshot.statement!;
+  expect(statement.owed.map(l => l.outstandingCents)).toEqual([4995, 4995]);
+  expect(statement.owed[1].description).toBe('Zelle payment to Sam ••••');
+  expect(statement.allocations[0].label).toBe('Zelle payment to Sam ••••');
+  expect(JSON.stringify(snapshot)).not.toContain('12345678901');
+  expect(reviewState!.lines!.owed.at(-1)!.description).toBe(description);
+  expect(snapshot.netCents).toBe(14995);
+  // A legacy snapshot may contain the unmasked text in both places.
+  statement.owed[1].description = statement.allocations[0].label = description;
+  for (const groupedByCategory of [false, true]) {
+    const html = renderToStaticMarkup(createElement(SharedBill, { snapshot: { ...snapshot, groupedByCategory }, billBase: null }));
+    expect(html).not.toContain('12345678901');
+    expect(html).toContain('Sam •••• · you paid');
+    expect(html).toMatch(/Rounding<\/dt><dd[^>]*>\$0\.01/);
+    expect(html.match(/<li\b.*?<\/li>/g)?.map(line => line.match(/\$[\d.]+/)?.[0])).toEqual(['$5.00', '$4.99']);
+    expect(html).toContain('$9.99');
+  }
+  expect(statement.owed[1].outstandingCents).toBe(4995);
+  data.items[1].description = description;
+  const outstanding = draft(data, { format: 'outstanding' }, ['open']);
+  expect(outstanding.snapshot.owed[0].description).toBe('Zelle payment to Sam ••••');
+  expect(JSON.stringify(outstanding.snapshot)).not.toContain('12345678901');
+});
+
 test('the first bill does not opt out of running balances, and a saved format overrides the default', () => {
   const data = example(100000, [item('old',100000), item('new',300000,100000)]);
   expect(billPreferences({ ...data, bills: [] }).format).toBeUndefined();

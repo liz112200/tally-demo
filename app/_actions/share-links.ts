@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getBillLinkBase } from '@/app/_lib/bill-links';
 import { billHref } from '@/lib/share-summary';
+import { maskDescriptions } from '@/lib/bill-display';
 import type { ActionResult } from '@/lib/action-result';
 import { attempt } from './attempt';
 import { insertShareLink, revokeSharedBill } from '@/db/queries';
@@ -28,7 +29,9 @@ export async function createShareLink(
   }
   const base = await getBillLinkBase();
   if (base === null) return { ok: false, error: 'Bill site unavailable.' };
-  const { token } = await insertShareLink(parsed.data);
+  const { token } = await insertShareLink({
+    ...parsed.data, owed: maskDescriptions(parsed.data.owed), owing: maskDescriptions(parsed.data.owing),
+  });
   revalidatePath('/people/shared-bills');
   return { ok: true, href: billHref(base, token) };
 }

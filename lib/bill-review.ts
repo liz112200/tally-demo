@@ -1,4 +1,5 @@
 import type { BillSnapshot, PreviousBalance, ShareSnapshotLine } from './bill-snapshot';
+import { recipientSnapshot } from './bill-display';
 import { runningStatement } from './running-balance';
 import type { BillDesign } from './bill-design';
 
@@ -176,5 +177,5 @@ export function composeBill(data: BillReview, comparison: ReturnType<typeof comp
   } else {
     snapshot.previousBalances = preferences ? [] : previousBalances(data, comparison, selected);
   }
-  return { snapshot, sources, reviewState, canPublish };
+  return { snapshot: recipientSnapshot(snapshot), sources, reviewState, canPublish };
 }

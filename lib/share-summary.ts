@@ -10,6 +10,7 @@
 // and messenger clients reflow text in proportional fonts, so padded columns
 // arrive ragged; one item per line survives everywhere.
 import { guestCopy } from './bill-design';
+import { receiptDescription, receiptLines, receiptRounding } from './bill-display';
 import { formatPayableUSD as formatUSD, toCents } from './money';
 
 export type ShareLine = {
@@ -51,12 +52,13 @@ export type ShareSummaryInput = {
 };
 
 function renderSection(
-  lines: readonly ShareLine[],
+  exactLines: readonly ShareLine[],
   groupBy: 'category' | null,
   limit: number | undefined,
 ): string[] {
+  const lines = receiptLines(exactLines);
   const item = (l: ShareLine) =>
-    `  ${monthDay(l.date)}  ${l.description} — ${formatUSD(toCents(l.outstandingCents))}`;
+    `  ${monthDay(l.date)}  ${receiptDescription(l.description)} — ${formatUSD(toCents(l.outstandingCents))}`;
 
   const truncated = limit !== undefined && limit < lines.length;
   const shown = truncated ? lines.slice(0, limit) : lines;
@@ -125,6 +127,9 @@ export function buildShareSummary({
     out.push(...renderSection(owing, groupBy, limit));
     out.push('');
   }
+
+  const rounding = receiptRounding([owedTotal, -owingTotal]);
+  if (rounding) out.push(`Rounding: ${formatUSD(toCents(rounding))}`, '');
 
   // The net is the point of the message, so it is stated in words rather
   // than left for the reader to subtract.

@@ -1,5 +1,6 @@
 import { billHref } from '../../../lib/share-summary';
 import { guestCopy } from '../../../lib/bill-design';
+import { receiptAllocations, receiptLines, receiptRounding, recipientSnapshot } from '../../../lib/bill-display';
 import type { BillSnapshot, PreviousBalance, ShareSnapshotLine, RunningStatement, StatementRow } from '../../../lib/bill-snapshot';
 import { formatPayableUSD as formatUSD, toCents } from '../../../lib/money';
 
@@ -37,7 +38,7 @@ function LineRow({ line }: { line: ShareSnapshotLine }) {
 function Section({
   title,
   totalCents,
-  lines,
+  lines: exactLines,
   grouped,
 }: {
   title: string;
@@ -45,7 +46,8 @@ function Section({
   lines: ShareSnapshotLine[];
   grouped: boolean;
 }) {
-  if (lines.length === 0) return null;
+  if (exactLines.length === 0) return null;
+  const lines = receiptLines(exactLines);
 
   const order: string[] = [];
   const byCategory = new Map<string, ShareSnapshotLine[]>();
@@ -152,9 +154,10 @@ function StatementRows({ rows }: { rows: StatementRow[] }) {
 }
 
 export function StatementSummary({ statement, billBase }: { statement: RunningStatement; billBase: string | null }) {
-  const { credit, token } = statement;
+  const { credit, token, rows } = statement;
+  const rounding = receiptRounding(rows.map(row => row.amount));
   return <div className="mb-4">
-    <StatementRows rows={statement.rows} />
+    <StatementRows rows={rounding ? [...rows, { label: 'Rounding', amount: rounding }] : rows} />
     {credit && <div className="border-t pt-2 text-sm">
       {credit.owed > 0 && <p>Your available credit · {money(credit.owed)}</p>}
       {credit.owing > 0 && <p>My available credit · {money(credit.owing)}</p>}
@@ -170,18 +173,19 @@ function StatementDetails({ statement, grouped }: { statement: RunningStatement;
     {statement.allocations.length > 0 && <section className="previous-bills mb-4 pt-4">
       <h2 className="font-medium">How payments were applied</h2>
       <p className="mt-1 text-xs text-muted-foreground">Included in the payments above.</p>
-      <StatementRows rows={statement.allocations.map(row => ({ ...row,
-        label: row.label + (row.amount > 0 ? ' · you paid' : ' · I paid'), amount: Math.abs(row.amount) }))} />
+      <StatementRows rows={receiptAllocations(statement.allocations)} />
     </section>}
   </>;
 }
 
 export function SharedBill({ snapshot, billBase, note, embedded = false }: { snapshot: BillSnapshot; billBase: string | null; note?: string; embedded?: boolean }) {
-  const { statement, personName, owed, owing, owedCents, owingCents, netCents } = snapshot;
-  const balances = snapshot.previousBalances ?? [];
+  const { statement, personName, owed, owing, owedCents, owingCents, netCents, previousBalances: balances = [] } = recipientSnapshot(snapshot);
   const hasPrevious = balances.length > 0;
   const newOwed = hasPrevious ? owed.filter(line => !line.carried) : owed;
   const newOwing = hasPrevious ? owing.filter(line => !line.carried) : owing;
+  const rounding = statement ? 0 : receiptRounding([
+    sum(newOwed), -sum(newOwing), ...balances.map(group => group.side === 'owed' ? group.included : -group.included),
+  ]);
   const itemCount = newOwed.length + newOwing.length;
   const Container = embedded ? 'article' : 'main';
   const Title = embedded ? 'h3' : 'h1';
@@ -236,6 +240,7 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
         <h2 className="mb-3 font-medium">From earlier bills</h2>
         {balances.map((group, index) => <PreviousBillBalance key={index} group={group} billBase={billBase} />)}
       </div>}
+      {rounding !== 0 && <StatementRows rows={[{ label: 'Rounding', amount: rounding }]} />}
       </>}
       <p className="mt-5 text-xs text-muted-foreground">
         {note ?? 'Amounts are from the day this bill was shared.'}
