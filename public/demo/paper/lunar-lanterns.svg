@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="80" viewBox="0 0 156 80">
+  <defs>
+    <g id="lantern">
+      <path d="M0-28V27" stroke="#bd8639" stroke-width="2"/>
+      <path fill="#edb038" d="M-8-21H8V-14H-8ZM-8 14H8V21H-8ZM0 22l5 12H-5Z"/>
+      <ellipse rx="22" ry="17" fill="#bf3136"/>
+      <ellipse rx="16" ry="17" fill="#e44335" stroke="#f9a64d" stroke-width="1.4"/>
+      <ellipse rx="7" ry="17" fill="#f15238" stroke="#f9a64d" stroke-width="1.4"/>
+      <path d="M-16-12Q0-16 16-12M-16 12Q0 16 16 12" fill="none" stroke="#ffd16c" stroke-width="2"/>
+      <path d="M0-8 3-2 8 0 3 2 0 8-3 2-8 0-3-2Z" fill="#ffe09d"/>
+    </g>
+  </defs>
+  <use href="#lantern" transform="translate(30 33)"/>
+  <use href="#lantern" transform="translate(116 47) scale(.84)"/>
+  <path d="M55 57h23a6 6 0 1 0-2-12 9 9 0 0 0-17 2 5 5 0 1 0-2 10M63 52h9M95 13h20a5 5 0 0 0-3-10 7 7 0 0 0-12 4q-7-2-5 6Z" fill="none" stroke="#d4a046" stroke-width="2.4" stroke-linecap="round"/>
+  <path fill="#d99e38" d="M73 7l2 8 7 2-7 2-2 8-2-8-7-2 7-2ZM144 20l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z"/>
+</svg>

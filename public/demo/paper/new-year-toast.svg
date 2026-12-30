@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="80" viewBox="0 0 156 80">
+  <defs>
+    <g id="flute" stroke-linecap="round">
+      <path d="M-9 0H9L7 26Q6 32 0 33Q-6 32-7 26Z" fill="#fff5d9" stroke="#ac8041" stroke-width="2"/>
+      <path d="M-7 10Q0 13 7 9L5.5 25Q5 31 0 31Q-5 31-5.5 25Z" fill="#f1b53c"/>
+      <path d="M0 33V52M-8 54Q0 50 8 54" stroke="#ac8041" stroke-width="2.5" fill="none"/>
+      <g fill="#fff8d7"><circle cx="-2" cy="17" r="1.6"/><circle cx="3" cy="21" r="1.4"/><circle cx="-1" cy="25" r="1.4"/></g>
+    </g>
+  </defs>
+  <use href="#flute" transform="translate(31 15) rotate(18)"/>
+  <use href="#flute" transform="translate(51 15) rotate(-18)"/>
+  <path fill="none" stroke="#d99e38" stroke-width="2.8" stroke-linecap="round" d="M41 8V2M33 8l-3-3M49 8l3-3M94 49q-15 5-4 12t-5 14"/>
+  <path fill="none" stroke="#cc7580" stroke-width="3.5" stroke-linecap="round" d="M114 8q-18 3-10 14c12 12 21-10 3-2q-17 8-6 20M136 47q-9 8 0 12t-1 11"/>
+  <g fill="#d9a039"><path d="M130 13l3 10 9 3-9 3-3 10-3-10-9-3 9-3ZM41 47l2 7 6 2-6 2-2 7-2-7-6-2 6-2Z"/><circle cx="72" cy="11" r="4"/><circle cx="8" cy="30" r="2.5"/><circle cx="115" cy="67" r="3"/></g>
+  <path fill="#568b87" d="M72 34l7-4 4 7-7 4ZM108 51l7-5 5 7-7 5ZM145 6l5 3-3 6-5-3Z"/>
+</svg>

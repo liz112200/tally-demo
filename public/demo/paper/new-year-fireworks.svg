@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="80" viewBox="0 0 156 80">
+  <defs>
+    <g id="rays" stroke-linecap="round" fill="none">
+      <path d="M0-10V-26M0 10V26M-10 0H-26M10 0H26M7-7 18-18M-7-7-18-18M7 7 18 18M-7 7-18 18" stroke-width="3"/>
+      <path d="M0-31v-1M0 31v1M31 0h1M-31 0h-1M22 22l1 1M-22 22l-1 1M22-22l1-1M-22-22l-1-1" stroke-width="4"/>
+    </g>
+    <g id="burst">
+      <use href="#rays"/>
+      <use href="#rays" transform="rotate(22.5) scale(.77)" stroke="#e9a638"/>
+      <circle r="3.5" fill="#e7a944"/>
+    </g>
+  </defs>
+  <use href="#burst" transform="translate(37 38)" stroke="#9462bf"/>
+  <use href="#burst" transform="translate(120 53) scale(.72)" stroke="#de617c"/>
+  <use href="#burst" transform="translate(96 18) scale(.44)" stroke="#388fb1"/>
+  <path d="M74 39q12 4 6 10t7 9M138 5q-9 6-2 10t-2 9" fill="none" stroke="#5c93c4" stroke-width="3"/>
+  <path fill="#e3a431" d="M70 60l2 6 5 2-5 2-2 6-2-6-5-2 5-2ZM9 4l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z"/>
+</svg>

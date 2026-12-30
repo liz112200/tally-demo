@@ -22,12 +22,33 @@ html[data-passbook] .shared-check.bill-paper:not([data-paper=classic]) { padding
 [data-paper=cranes] { --paper-pattern: url('../public/demo/paper/cranes.svg') }
 [data-paper=berries] { --paper-pattern: url('../public/demo/paper/berries.svg') }
 [data-paper=vinyl] { --paper-pattern: url('../public/demo/paper/vinyl.svg') }
+[data-paper=christmas-trees] { --paper-pattern: url('../public/demo/paper/christmas-trees.svg'); --stamp: light-dark(#246147, #9dd6b1) }
+[data-paper=christmas-snow] { --paper-pattern: url('../public/demo/paper/christmas-snow.svg'); --stamp: light-dark(#2b5980, #aacfeb); --ticket: light-dark(#f4faff, #192730) }
+[data-paper=christmas-gingerbread] { --paper-pattern: url('../public/demo/paper/christmas-gingerbread.svg'); --stamp: light-dark(#924519, #ffc791) }
+[data-paper=new-year-fireworks] { --paper-pattern: url('../public/demo/paper/new-year-fireworks.svg'); --stamp: light-dark(#65428a, #d2b6fc); --ticket: light-dark(#faf7ff, #242137) }
+[data-paper=new-year-midnight] { --paper-pattern: url('../public/demo/paper/new-year-midnight.svg'); --stamp: light-dark(#284972, #adcaf1); --ticket: light-dark(#f6f8ff, #192338) }
+[data-paper=new-year-toast] { --paper-pattern: url('../public/demo/paper/new-year-toast.svg'); --stamp: light-dark(#80541b, #f3c474) }
+[data-paper=lunar-lanterns] { --paper-pattern: url('../public/demo/paper/lunar-lanterns.svg') }
+[data-paper=lunar-blossoms] { --paper-pattern: url('../public/demo/paper/lunar-blossoms.svg'); --stamp: light-dark(#973b58, #ffaac8); --ticket: light-dark(#fff7f6, #302026) }
+[data-paper=lunar-envelopes] { --paper-pattern: url('../public/demo/paper/lunar-envelopes.svg') }
+.bill-paper:is([data-paper^="christmas-"], [data-paper^="new-year-"], [data-paper^="lunar-"]) {
+  --festival-ornament: '';
+  --paper-center: #0001;
+  --ticket-rule: color-mix(in srgb, var(--stamp) 52%, var(--ticket));
+  background-color: var(--ticket);
+}
+/* A full motif beside the stamp, even when the receipt edge clips a tile. */
+.bill-paper header::before, .bill-paper .bill-proof-body::before {
+  content: var(--festival-ornament, none); float: right; width: 34%; max-width: 6rem; height: 2.3rem;
+  background: var(--paper-pattern, none) right center / contain no-repeat;
+}
+.bill-paper :is(header, .bill-proof-body) > :is(h1, h3) { clear: both }
 .bill-paper::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background-image: var(--paper-pattern, none); background-size: 7rem auto;
   opacity: .65;
   mask-image: linear-gradient(to right, black, transparent 1.5rem, transparent calc(100% - 1.5rem), black),
-    linear-gradient(to bottom, black, #0002 1.8rem, #0002 calc(100% - 1.8rem), black);
+    linear-gradient(to bottom, black, var(--paper-center, #0002) 1.8rem, var(--paper-center, #0002) calc(100% - 1.8rem), black);
 }
 
 .shared-check > .previous-bills { border-top:1px dashed var(--ticket-rule); padding-top:1rem }

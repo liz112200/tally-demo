@@ -1,4 +1,4 @@
-export const billDesigns = {
+const everyday = {
   classic: 'Classic',
   flowers: 'Wildflowers',
   paws: 'Paw prints',
@@ -13,6 +13,32 @@ export const billDesigns = {
   berries: 'Strawberry patch',
   vinyl: 'Vinyl records',
 } as const;
+
+const christmas = {
+  'christmas-trees': 'Christmas trees',
+  'christmas-snow': 'First snow',
+  'christmas-gingerbread': 'Gingerbread',
+} as const;
+
+const newYear = {
+  'new-year-fireworks': 'Fireworks',
+  'new-year-midnight': 'Midnight bells',
+  'new-year-toast': 'Golden toast',
+} as const;
+
+const lunarNewYear = {
+  'lunar-lanterns': 'Red lanterns',
+  'lunar-blossoms': 'Peach blossoms',
+  'lunar-envelopes': 'Lucky envelopes',
+} as const;
+
+export const billDesigns = { ...everyday, ...christmas, ...newYear, ...lunarNewYear };
+export const billCollections = {
+  Christmas: christmas,
+  'New Year · January 1': newYear,
+  'Lunar New Year': lunarNewYear,
+  Everyday: everyday,
+};
 
 export type BillDesign = keyof typeof billDesigns;
 

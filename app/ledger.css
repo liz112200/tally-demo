@@ -318,10 +318,14 @@ html[data-passbook] .guest-check[data-slot="dialog-content"] {
 .bill-picker { max-height: 90dvh; grid-template-rows: auto minmax(0,1fr) auto }
 .bill-picker-content { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.25fr); min-height: 0; gap: 1rem }
 .bill-picker .bill-proof { align-self: start }
-.bill-swatches { min-width: 0; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: .45rem; padding: 2px }
+.bill-swatches { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px }
+.bill-swatches fieldset { min-width: 0 }
+.bill-swatches fieldset + fieldset { margin-top: 1rem }
+.bill-swatches legend { margin-bottom: .4rem; font-size: .82rem; font-weight: 550 }
+.bill-swatch-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem }
 .bill-swatches label { display: grid; align-content: start; border: 1px solid var(--border); border-radius: .4rem; overflow: hidden; cursor: pointer }
 .bill-swatch-art { height: 2rem; background: var(--ticket) var(--paper-pattern, none) repeat-x center / auto 100%; border-bottom: 1px solid var(--border) }
-.bill-swatch-caption { display: flex; align-items: center; gap: .3rem; padding: .35rem; font-size: .74rem; line-height: 1.2 }
+.bill-swatch-caption { display: flex; align-items: center; gap: .3rem; padding: .35rem; font-size: .74rem; line-height: 1.2; overflow-wrap: anywhere }
 .bill-swatches label:has(:checked) { border-color: var(--stamp); background: var(--ticket) }
 .bill-swatches label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 0 }
 .bill-swatches input { accent-color: var(--stamp); flex: none }
@@ -334,6 +338,9 @@ html[data-passbook] .guest-check[data-slot="dialog-content"] {
   .bill-picker { display: block; overflow-y: auto }
   .bill-picker-content { margin: .6rem 0 }
   .bill-swatches { max-height: none }
+}
+@media (max-width: 385px) {
+  .bill-swatch-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
 
 .bill-proof:not([data-paper=classic]) .bill-proof-body { padding: 1.5rem }
