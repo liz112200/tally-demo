@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="248" viewBox="0 0 288 248">
+  <defs>
+    <g id="f" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M1-4Q0 32-1 65" stroke="#805739" stroke-width="2.3" fill="none" />
+      <path d="M0 1Q-2 12-10 16L-4 15Q-6 21-16 26L-7 24Q-10 32-19 37L-8 34Q-10 42-23 48L-11 46Q-16 53-27 56Q-14 58-4 54L-6 58 2 55Q9 58 18 58L13 53Q19 56 27 54Q17 49 12 42L22 44Q12 38 9 32L19 33Q9 26 6 21L15 23Q4 15 4 12L9 13Z" fill="currentColor" />
+      <path d="M0 6L-1 53M-4 14l4-4 4 3M-8 22l8-6 7 4M-11 32Q-4 29 0 23L11 30M-15 43Q-6 40-1 31Q5 37 14 40M-19 53Q-7 50-1 42Q8 48 16 50M-3 25l-2 5M6 36l4 6M-9 48l-2 5" fill="none" stroke="#f6edd6" stroke-width="1.25" />
+      <path d="M-6 18l-5 4m6 14-4 5m19 4 4 3M4 13l3 4M-1 46l-2 6" fill="none" stroke="#154c44" stroke-width="1.4" />
+    </g>
+    <g id="bird">
+      <path d="M-4-3Q-5-8-1-12L0-7C8-10 11 1 4 4Q-2 9-10 3L-21 7-17 2-22 0-11-1Z" fill="#b53328" />
+      <path d="M-3-3Q-9-5-14 0Q-8 3-3 1Z" fill="#722f27" />
+      <circle cx="4" cy="-4" r="1.35" fill="#231e19" />
+      <path d="M8-4 14-2 8 0Z" fill="#d99438" />
+      <path d="M0 5v3m-5-4-1 4" stroke="#805739" stroke-width="1" />
+    </g>
+    <g id="tall" fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M0-2Q-3 46 0 70" stroke-width="2" />
+      <path d="M-6 9 0 3 5 8M-10 18Q-3 13 0 10L9 17M-11 26-1 18 10 24M-13 34-1 25 13 34M-15 43Q-6 40-1 33Q5 40 15 42M-17 52Q-9 50-1 41L15 50M-19 61Q-6 57 0 49Q6 57 18 61" stroke-width="3.5" />
+      <path d="M-7 8l-1 5M6 13l2 7M-5 14l-2 7M-7 22l-2 7M4 21l4 8M9 30l1 5M-7 30l-2 8M-10 40l-3 7M10 40l1 5M-5 47l-3 7M7 46l4 8M-10 56l-2 8M11 57l2 6" stroke-width="1.6" />
+    </g>
+    <g id="snow" stroke="#7c9e99" stroke-width="1.9" fill="none" stroke-linecap="round">
+      <path d="M0-8V8M-7-4 7 4M-7 4 7-4" />
+    </g>
+    <path id="berry" d="M-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6-3a2 2 0 1 0 4 0 2 2 0 1 0-4 0m0 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0" fill="#bd413e" />
+  </defs>
+  <use href="#f" transform="translate(25 11) rotate(-4) scale(1)" color="#265b4d" />
+  <use href="#f" transform="translate(156 35) rotate(3) scale(0.82)" color="#4a816f" />
+  <use href="#f" transform="translate(94 113) rotate(-3) scale(0.92)" color="#355f4e" />
+  <use href="#f" transform="translate(248 121) rotate(1) scale(0.84)" color="#265b4d" />
+  <use href="#f" transform="translate(192 170) rotate(-6) scale(0.92)" color="#4a816f" />
+  <use href="#f" transform="translate(24 197) rotate(2) scale(0.64)" color="#355f4e" />
+  <use href="#tall" transform="translate(84 39) rotate(-3) scale(0.65)" color="#397462" />
+  <use href="#tall" transform="translate(214 12) rotate(3) scale(0.88)" color="#397462" />
+  <use href="#tall" transform="translate(267 40) rotate(-3) scale(0.7)" color="#397462" />
+  <use href="#tall" transform="translate(35 112) rotate(-2) scale(0.8)" color="#397462" />
+  <use href="#tall" transform="translate(149 113) rotate(3) scale(0.62)" color="#397462" />
+  <use href="#tall" transform="translate(105 199) rotate(-4) scale(0.55)" color="#397462" />
+  <use href="#bird" transform="translate(122 38) rotate(7) scale(0.74)" />
+  <use href="#bird" transform="translate(54 192) rotate(-3) scale(0.73)" />
+  <use href="#bird" transform="translate(235 100) rotate(-2) scale(0.75)" />
+  <use href="#bird" transform="translate(181 159) rotate(7) scale(0.69)" />
+  <use href="#snow" transform="translate(56 30) rotate(0) scale(1)" />
+  <use href="#snow" transform="translate(109 90) rotate(11) scale(0.63)" />
+  <use href="#snow" transform="translate(208 129) rotate(22) scale(1)" />
+  <use href="#snow" transform="translate(269 208) rotate(33) scale(0.63)" />
+  <use href="#snow" transform="translate(19 94) rotate(44) scale(1)" />
+  <use href="#snow" transform="translate(151 202) rotate(55) scale(0.63)" />
+  <use href="#snow" transform="translate(72 228) rotate(66) scale(1)" />
+  <use href="#snow" transform="translate(240 65) rotate(77) scale(0.63)" />
+  <use href="#snow" transform="translate(264 11) rotate(88) scale(1)" />
+  <use href="#berry" transform="translate(53 82) rotate(0) scale(1)" />
+  <use href="#berry" transform="translate(227 210) rotate(40) scale(1)" />
+  <use href="#berry" transform="translate(57 115) rotate(80) scale(1)" />
+  <use href="#berry" transform="translate(176 13) rotate(120) scale(1)" />
+  <use href="#berry" transform="translate(122 171) rotate(160) scale(1)" />
+  <use href="#berry" transform="translate(254 75) rotate(200) scale(1)" />
+  <use href="#berry" transform="translate(74 15) rotate(240) scale(1)" />
+  <g fill="#b08c56">
+    <circle cx="185" cy="96" r="1.8" />
+    <circle cx="51" cy="66" r="1.8" />
+    <circle cx="125" cy="112" r="1.8" />
+    <circle cx="11" cy="177" r="1.8" />
+    <circle cx="169" cy="77" r="1.8" />
+    <circle cx="214" cy="101" r="1.8" />
+    <circle cx="86" cy="185" r="1.8" />
+    <circle cx="226" cy="175" r="1.8" />
+    <circle cx="126" cy="12" r="1.8" />
+    <circle cx="192" cy="239" r="1.8" />
+    <circle cx="68" cy="141" r="1.8" />
+    <circle cx="147" cy="239" r="1.8" />
+    <circle cx="93" cy="101" r="1.8" />
+    <circle cx="14" cy="130" r="1.8" />
+  </g>
+</svg>

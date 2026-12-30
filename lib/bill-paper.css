@@ -8,7 +8,7 @@ html[data-passbook] .shared-check h1 { margin-top: .8rem; font: italic 2rem/1.15
 html[data-passbook] .shared-check section h2 { font: italic 1.2rem Georgia,serif; text-transform: none; letter-spacing: normal }
 .shared-check > p:last-child { padding-top: 1rem; border-top: 2px dotted var(--ticket-rule) }
 html[data-passbook] .shared-check.bill-paper:not([data-paper=classic]) { padding: clamp(1.65rem, 6vw, 2.5rem) }
-/* Swatches and full bills take their ink from the same tile. */
+/* Swatches use the paper tile or its matching header ornament. */
 .bill-paper { position: relative; isolation: isolate }
 [data-paper=flowers] { --paper-pattern: url('../public/demo/paper/flowers.svg') }
 [data-paper=paws] { --paper-pattern: url('../public/demo/paper/paws.svg') }
@@ -25,6 +25,25 @@ html[data-passbook] .shared-check.bill-paper:not([data-paper=classic]) { padding
 [data-paper=christmas-trees] { --paper-pattern: url('../public/demo/paper/christmas-trees.svg'); --stamp: light-dark(#246147, #9dd6b1) }
 [data-paper=christmas-snow] { --paper-pattern: url('../public/demo/paper/christmas-snow.svg'); --stamp: light-dark(#2b5980, #aacfeb); --ticket: light-dark(#f4faff, #192730) }
 [data-paper=christmas-gingerbread] { --paper-pattern: url('../public/demo/paper/christmas-gingerbread.svg'); --stamp: light-dark(#924519, #ffc791) }
+[data-paper=christmas-cardinals] {
+  --paper-pattern: url('../public/demo/paper/christmas-cardinals.svg');
+  --paper-ornament: url('../public/demo/paper/christmas-cardinals-stamp.svg');
+  --stamp: light-dark(#33624d, #a2d6bd);
+  --tile-width: 222px; --tile-offset: 9px; --edge: .50; --center: .074;
+}
+[data-paper=christmas-village] {
+  --paper-pattern: url('../public/demo/paper/christmas-village.svg');
+  --paper-ornament: url('../public/demo/paper/christmas-village-stamp.svg');
+  --stamp: light-dark(#426878, #afd9eb);
+  --tile-width: 100%; --edge: .59; --center: .125; --margin-fade: 1.8rem;
+  --village-height: 4.35rem;
+}
+[data-paper=christmas-knit] {
+  --paper-pattern: url('../public/demo/paper/christmas-knit.svg');
+  --paper-ornament: url('../public/demo/paper/christmas-knit-stamp.svg');
+  --stamp: light-dark(#9b3437, #f5aba4);
+  --tile-width: 136px; --edge: .50; --center: .077;
+}
 [data-paper=new-year-fireworks] { --paper-pattern: url('../public/demo/paper/new-year-fireworks.svg'); --stamp: light-dark(#65428a, #d2b6fc); --ticket: light-dark(#faf7ff, #242137) }
 [data-paper=new-year-midnight] { --paper-pattern: url('../public/demo/paper/new-year-midnight.svg'); --stamp: light-dark(#284972, #adcaf1); --ticket: light-dark(#f6f8ff, #192338) }
 [data-paper=new-year-toast] { --paper-pattern: url('../public/demo/paper/new-year-toast.svg'); --stamp: light-dark(#80541b, #f3c474) }
@@ -40,15 +59,45 @@ html[data-passbook] .shared-check.bill-paper:not([data-paper=classic]) { padding
 /* A full motif beside the stamp, even when the receipt edge clips a tile. */
 .bill-paper header::before, .bill-paper .bill-proof-body::before {
   content: var(--festival-ornament, none); float: right; width: 34%; max-width: 6rem; height: 2.3rem;
-  background: var(--paper-pattern, none) right center / contain no-repeat;
+  background: var(--paper-ornament, var(--paper-pattern, none)) right center / contain no-repeat;
 }
 .bill-paper :is(header, .bill-proof-body) > :is(h1, h3) { clear: both }
 .bill-paper::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background-image: var(--paper-pattern, none); background-size: 7rem auto;
-  opacity: .65;
+  background-image: var(--paper-pattern, none); background-size: calc(var(--tile-width, 7rem) * var(--paper-scale, 1)) auto;
+  opacity: calc(.65 * var(--paper-ink, 1));
   mask-image: linear-gradient(to right, black, transparent 1.5rem, transparent calc(100% - 1.5rem), black),
     linear-gradient(to bottom, black, var(--paper-center, #0002) 1.8rem, var(--paper-center, #0002) calc(100% - 1.8rem), black);
+}
+
+/* Printed papers fade to a lighter ink under the text. Keep the header
+   illustration at its original size and strength. */
+html.dark { --winter-filter: brightness(1.45) saturate(.8) }
+.bill-paper:is([data-paper=christmas-cardinals], [data-paper=christmas-village], [data-paper=christmas-knit]) {
+  &::before, & :is(header, .bill-proof-body)::before { filter: var(--winter-filter, none) }
+  & :is(header, .bill-proof-body)::before { opacity: .93 }
+  &::before {
+    --edge-ink: rgb(0 0 0 / calc(var(--edge) * var(--paper-ink, 1)));
+    --body-ink: rgb(0 0 0 / calc(var(--center) * var(--paper-ink, 1)));
+    --side-mask: linear-gradient(90deg, var(--edge-ink), transparent var(--margin-fade, 2.15rem),
+      transparent calc(100% - var(--margin-fade, 2.15rem)), var(--edge-ink));
+    background-position: center var(--tile-offset, 0px);
+    opacity: 1;
+    mask-image: var(--side-mask), linear-gradient(to bottom, var(--edge-ink), var(--body-ink) 2.05rem,
+      var(--body-ink) calc(100% - 2.1rem), var(--edge-ink));
+  }
+  &[data-paper=christmas-village]::before {
+    mask-image: var(--side-mask), linear-gradient(to top, transparent .6rem, var(--body-ink) 3.1rem,
+      var(--body-ink) calc(100% - 1.8rem), rgb(0 0 0 / calc(.25 * var(--paper-ink, 1))));
+  }
+}
+html[data-passbook] .shared-check.bill-paper[data-paper=christmas-village] { padding-bottom: var(--village-height) }
+.bill-proof[data-paper=christmas-village] { --village-height: 2.75rem; padding-bottom: 2rem }
+.bill-paper[data-paper=christmas-village]::after {
+  content: ''; position: absolute; inset: auto 0 0; z-index: -1; pointer-events: none; height: var(--village-height);
+  background: url('../public/demo/paper/christmas-village-edge.svg') center bottom / auto var(--village-height) repeat-x;
+  opacity: calc(.67 * var(--paper-ink, 1));
+  mask-image: linear-gradient(0deg, black 10%, #0009 65%, transparent);
 }
 
 .shared-check > .previous-bills { border-top:1px dashed var(--ticket-rule); padding-top:1rem }

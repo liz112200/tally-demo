@@ -1,4 +1,4 @@
-import type { BillDesign } from './bill-design';
+import type { BillDesign, PaperSettings } from './bill-design';
 
 // Only the recipient's products. The public viewer never reads a source receipt.
 export type PurchaseDetails = {
@@ -53,6 +53,7 @@ export type BillSnapshot = {
   statement?: RunningStatement;
   previousBalances?: PreviousBalance[];
   paper: BillDesign;
+  paperSettings?: PaperSettings;
   personName: string;
   groupedByCategory: boolean;
   createdAt: Date;

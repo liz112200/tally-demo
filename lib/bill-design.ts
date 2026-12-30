@@ -18,6 +18,9 @@ const christmas = {
   'christmas-trees': 'Christmas trees',
   'christmas-snow': 'First snow',
   'christmas-gingerbread': 'Gingerbread',
+  'christmas-cardinals': 'Cardinals & firs',
+  'christmas-village': 'Snow village',
+  'christmas-knit': 'Winter knit',
 } as const;
 
 const newYear = {
@@ -42,10 +45,34 @@ export const billCollections = {
 
 export type BillDesign = keyof typeof billDesigns;
 
-export function readBillDesign(value: unknown): BillDesign {
-  return typeof value === 'string' && Object.hasOwn(billDesigns, value)
-    ? value as BillDesign
-    : 'classic';
+export const paperControls = {
+  ink: { label: 'Ink strength', min: 0, max: 165 },
+  size: { label: 'Pattern size', min: 65, max: 155 },
+};
+export const paperStep = 5;
+export type PaperSettings = Record<keyof typeof paperControls, number>;
+export const defaultPaperSettings: PaperSettings = { ink: 100, size: 100 };
+
+export function paperStyle({ ink, size } = defaultPaperSettings) {
+  return { '--paper-ink': ink / 100, '--paper-scale': size / 100 } as import('react').CSSProperties;
+}
+
+// Store adjustments alongside the design in share_links.paper. Default settings
+// keep the original bare design key, including for already-published receipts.
+export function encodeBillPaper(paper: BillDesign, { ink, size } = defaultPaperSettings) {
+  return ink === 100 && size === 100 ? paper : `${paper}:${ink}:${size}`;
+}
+
+export function decodeBillPaper(value: unknown): { paper: BillDesign; paperSettings: PaperSettings } {
+  const [key, ink, size, extra] = typeof value === 'string' ? value.split(':') : [];
+  if (!Object.hasOwn(billDesigns, key)) return { paper: 'classic', paperSettings: defaultPaperSettings };
+  const paper = key as BillDesign;
+  const valid = (text: string, { min, max }: { min: number; max: number }) =>
+    /^\d{1,3}$/.test(text) && +text >= min && +text <= max && +text % paperStep === 0;
+  if (extra !== undefined || !valid(ink, paperControls.ink) || !valid(size, paperControls.size)) {
+    return { paper, paperSettings: defaultPaperSettings };
+  }
+  return { paper, paperSettings: { ink: +ink, size: +size } };
 }
 
 export const guestCopy = {

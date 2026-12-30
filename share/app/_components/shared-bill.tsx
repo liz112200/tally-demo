@@ -1,5 +1,5 @@
 import { billHref } from '../../../lib/share-summary';
-import { guestCopy } from '../../../lib/bill-design';
+import { guestCopy, paperStyle } from '../../../lib/bill-design';
 import { purchaseAmounts, receiptAllocations, receiptDescription, receiptLines, receiptRounding, recipientSnapshot } from '../../../lib/bill-display';
 import type { BillSnapshot, PreviousBalance, PurchaseDetails, ShareSnapshotLine, RunningStatement, StatementRow } from '../../../lib/bill-snapshot';
 import { formatPayableUSD as formatUSD, toCents } from '../../../lib/money';
@@ -228,7 +228,7 @@ export function SharedBill({ snapshot, billBase, note, embedded = false }: { sna
   const Title = embedded ? 'h3' : 'h1';
 
   return (
-    <Container data-paper={snapshot.paper} className="shared-check bill-paper">
+    <Container data-paper={snapshot.paper} style={paperStyle(snapshot.paperSettings)} className="shared-check bill-paper">
       <header className="mb-5">
         <span className="guest-stamp">Shared bill</span>
         <Title className="text-lg font-semibold tracking-tight">

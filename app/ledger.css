@@ -317,27 +317,35 @@ html[data-passbook] .guest-check[data-slot="dialog-content"] {
 /* Keep the preview and Done button in view while browsing the papers. */
 .bill-picker { max-height: 90dvh; grid-template-rows: auto minmax(0,1fr) auto }
 .bill-picker-content { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.25fr); min-height: 0; gap: 1rem }
-.bill-picker .bill-proof { align-self: start }
+.bill-sample { min-height: 0; overflow-y: auto }
+.paper-controls { display: grid; gap: .35rem; margin-top: .8rem; font-size: .8rem }
+.paper-controls label { display: grid; grid-template-columns: 1fr auto; align-items: center }
+.paper-controls span { font: 500 .78rem var(--font-mono), monospace }
+.paper-controls input { grid-column: 1 / -1; width: 100%; min-width: 0; height: 1.75rem; accent-color: var(--stamp); cursor: pointer }
+.paper-controls button { justify-self: end; color: var(--stamp); text-decoration: underline; text-underline-offset: .2rem; cursor: pointer; padding: .2rem 0 }
 .bill-swatches { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px }
 .bill-swatches fieldset { min-width: 0 }
 .bill-swatches fieldset + fieldset { margin-top: 1rem }
 .bill-swatches legend { margin-bottom: .4rem; font-size: .82rem; font-weight: 550 }
 .bill-swatch-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem }
 .bill-swatches label { display: grid; align-content: start; border: 1px solid var(--border); border-radius: .4rem; overflow: hidden; cursor: pointer }
-.bill-swatch-art { height: 2rem; background: var(--ticket) var(--paper-pattern, none) repeat-x center / auto 100%; border-bottom: 1px solid var(--border) }
+.bill-swatch-art { height: 2rem; background: var(--ticket) var(--paper-ornament, var(--paper-pattern, none)) repeat-x center / auto 100%; border-bottom: 1px solid var(--border) }
 .bill-swatch-caption { display: flex; align-items: center; gap: .3rem; padding: .35rem; font-size: .74rem; line-height: 1.2; overflow-wrap: anywhere }
 .bill-swatches label:has(:checked) { border-color: var(--stamp); background: var(--ticket) }
 .bill-swatches label:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 0 }
 .bill-swatches input { accent-color: var(--stamp); flex: none }
 @media (max-width: 640px) {
-  .bill-picker-content { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); gap: .65rem }
-  .bill-picker .bill-proof-body { padding: .9rem 1.3rem }
+  .bill-picker-content { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(8rem,1fr); gap: .65rem }
+  .bill-picker .bill-sample .bill-proof .bill-proof-body { padding: .9rem 1.3rem }
+  .bill-sample { max-height: 43dvh }
+  .paper-controls { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .9rem; row-gap: 0; font-size: .74rem }
+  .paper-controls button { grid-column: 1 / -1 }
   .bill-swatches { max-height: 38dvh }
 }
 @media (max-height: 500px) {
   .bill-picker { display: block; overflow-y: auto }
   .bill-picker-content { margin: .6rem 0 }
-  .bill-swatches { max-height: none }
+  .bill-swatches, .bill-sample { max-height: none }
 }
 @media (max-width: 385px) {
   .bill-swatch-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
+import { paperSettingsSchema } from '@/app/_lib/schema';
 import { requireUser } from '@/app/_lib/session';
 import { getBillLinkBase } from '@/app/_lib/bill-links';
 import { billHref } from '@/lib/share-summary';
@@ -23,6 +24,7 @@ const inputSchema = z.object({
     showProducts: z.boolean().default(false), expandProducts: z.boolean().default(false),
   }).optional(), // Already-open editors from before format selection.
   selected: z.array(z.uuid()).max(1000), version: z.string().length(64),
+  paperSettings: paperSettingsSchema.optional(),
   paper: z.enum(Object.keys(billDesigns) as [BillDesign, ...BillDesign[]]), grouped: z.boolean(),
 });
 
@@ -53,7 +55,7 @@ export async function publishReviewedBill(input: unknown) {
       const { snapshot, sources, reviewState, canPublish } = composeBill(latest.data, comparison, selected, draft.paper, draft.grouped, new Date(), draft.preferences);
       if (!canPublish) return { empty: true as const };
       if (sources.length !== selected.size || (draft.compareId && !comparison.previous)) return { stale: true as const };
-      return insertShareLink({ ...snapshot, reviewState, review: { personId: draft.personId, sources, requestId: draft.requestId } }, tx);
+      return insertShareLink({ ...snapshot, paperSettings: draft.paperSettings, reviewState, review: { personId: draft.personId, sources, requestId: draft.requestId } }, tx);
     }, { isolationLevel: 'repeatable read' });
     if ('empty' in result) return { error: 'Include items or new payment activity to create a bill.' };
     if ('stale' in result) return { stale: true as const, error: 'The balance or bill history changed. Refresh the draft to review it.' };

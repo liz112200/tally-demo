@@ -1,5 +1,5 @@
 import { availableStatement, availablePreviousBalances, type BillSnapshot, type ShareSnapshotLine } from '../lib/bill-snapshot';
-import { readBillDesign, type BillDesign } from '@/lib/bill-design';
+import { decodeBillPaper, encodeBillPaper, type BillDesign } from '@/lib/bill-design';
 import 'server-only';
 import {
   and,
@@ -2234,6 +2234,7 @@ function generateShareToken(): string {
 // lines beside it.
 export async function insertShareLink(input: {
   paper?: BillDesign;
+  paperSettings?: BillSnapshot['paperSettings'];
   personName: string;
   groupedByCategory: boolean;
   owed: ShareSnapshotLine[];
@@ -2256,7 +2257,7 @@ export async function insertShareLink(input: {
     previousBalances: input.previousBalances,
     statement: input.statement,
     reviewState: input.reviewState,
-    paper: input.paper,
+    paper: encodeBillPaper(input.paper ?? 'classic', input.paperSettings),
     token,
     personName: input.personName,
     // Vestigial: a snapshot now carries both sides. Written as the dominant
@@ -2320,7 +2321,7 @@ export async function getShareLinkByToken(
   return {
     statement, previousBalances,
     token: row.token,
-    paper: readBillDesign(row.paper),
+    ...decodeBillPaper(row.paper),
     personName: row.personName,
     groupedByCategory: row.groupedByCategory,
     createdAt: row.createdAt,

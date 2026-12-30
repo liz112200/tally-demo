@@ -26,7 +26,7 @@ export type ReviewState = {
 };
 export type BillReview = {
   personId: string; name: string; items: ReviewItem[]; bills: PriorBill[];
-  preferences?: BillPreferences & { paper: BillDesign; grouped: boolean };
+  preferences?: BillPreferences & { paper: BillDesign; paperSettings?: BillSnapshot['paperSettings']; grouped: boolean };
   credits?: (ReviewPayment & { side: ReviewItem['side'] })[];
 };
 

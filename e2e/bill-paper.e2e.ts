@@ -7,6 +7,7 @@ test('the recipient opens the paper chosen in People in light and dark', async (
   await page.getByRole('button', { name: /Alex/, expanded: false }).click();
   await page.getByRole('link', { name: 'Create bill' }).click();
   await expect(page.getByText(demoSharingNote, { exact: true })).toBeVisible();
+  const reviewURL = page.url();
   await page.getByRole('button', { name: 'Bill style' }).click();
   const picker = page.getByRole('dialog', { name: 'Choose bill paper' });
   await expect(picker.getByText('Shared bill', { exact: true })).toBeVisible();
@@ -18,6 +19,13 @@ test('the recipient opens the paper chosen in People in light and dark', async (
     await picker.getByRole('radio', { name }).check();
     await expect(picker.locator('.bill-proof')).toHaveAttribute('data-paper', paper);
     if (paper !== 'classic') {
+      const background = await picker.locator('.bill-proof').evaluate(el => {
+        const style = getComputedStyle(el, '::before');
+        return { url: style.backgroundImage.match(/^url\("(.*)"\)$/)?.[1], mask: style.maskImage };
+      });
+      expect(background.mask).not.toBe('none');
+      expect(background.url).toBeTruthy();
+      expect((await page.request.get(background.url!)).ok()).toBe(true);
       const tile = await picker.locator(`.bill-swatch-art[data-paper="${paper}"]`).evaluate(
         (swatch) => getComputedStyle(swatch).backgroundImage.match(/^url\("(.*)"\)$/)?.[1],
       );
@@ -26,7 +34,20 @@ test('the recipient opens the paper chosen in People in light and dark', async (
     }
   }
   await page.setViewportSize({ width: 360, height: 760 });
-  await picker.getByRole('radio', { name: 'Red lanterns' }).check();
+  await picker.getByRole('radio', { name: 'Snow village' }).check();
+  const ink = picker.getByRole('slider', { name: 'Ink strength' });
+  const size = picker.getByRole('slider', { name: 'Pattern size' });
+  await ink.press('Home');
+  await size.press('End');
+  await expect(ink).toHaveValue('0');
+  await expect(size).toHaveValue('155');
+  await picker.getByRole('button', { name: 'Reset pattern' }).click();
+  await expect(ink).toHaveValue('100');
+  await expect(size).toHaveValue('100');
+  await ink.press('ArrowLeft');
+  await size.press('ArrowRight');
+  await expect(picker.locator('.bill-proof')).toHaveCSS('--paper-ink', '0.95');
+  await expect(picker.locator('.bill-proof')).toHaveCSS('--paper-scale', '1.05');
   await expect(picker.locator('.bill-proof')).toBeInViewport();
   await expect(picker.getByRole('button', { name: 'Done' })).toBeInViewport();
   expect(await picker.locator('.bill-swatches').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -40,7 +61,15 @@ test('the recipient opens the paper chosen in People in light and dark', async (
     await page.emulateMedia({ colorScheme });
     await page.goto(url.pathname + url.search);
     await expect(page.getByRole('heading', { name: 'Our tab, Alex' })).toBeVisible();
-    await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'lunar-lanterns');
+    await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'christmas-village');
+    await expect(page.locator('.shared-check')).toHaveCSS('--paper-ink', '0.95');
+    const village = await page.locator('.shared-check').evaluate(el => ({
+      size: getComputedStyle(el, '::before').backgroundSize,
+      footer: getComputedStyle(el, '::after').backgroundImage.match(/^url\("(.*)"\)$/)?.[1],
+    }));
+    expect(village.size).toContain('105%');
+    expect(village.footer).toBeTruthy();
+    expect((await page.request.get(village.footer!)).ok()).toBe(true);
     const ornament = await page.locator('.shared-check header').evaluate(el => {
       const style = getComputedStyle(el, '::before');
       return style.content !== 'none' && style.backgroundImage !== 'none';
@@ -51,6 +80,11 @@ test('the recipient opens the paper chosen in People in light and dark', async (
     await expect(page.locator('.shared-check')).toContainText('Previous balance');
   }
   await page.goto(url.pathname + '?paper=flowers');
-  await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'lunar-lanterns');
+  await expect(page.locator('.shared-check')).toHaveAttribute('data-paper', 'christmas-village');
   await expect(page.getByRole('heading', { name: 'Our tab, Alex' })).toBeVisible();
+  await page.goto(reviewURL);
+  await page.getByRole('button', { name: 'Bill style' }).click();
+  await expect(picker.getByRole('radio', { name: 'Snow village' })).toBeChecked();
+  await expect(ink).toHaveValue('95');
+  await expect(size).toHaveValue('105');
 });

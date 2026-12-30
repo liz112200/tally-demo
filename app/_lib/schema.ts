@@ -1,4 +1,4 @@
-import { billDesigns, type BillDesign } from '@/lib/bill-design';
+import { billDesigns, paperControls, paperStep, type BillDesign } from '@/lib/bill-design';
 import { z } from 'zod';
 import { tryParseDollars } from '@/lib/money';
 import type { DuplicateKind } from '@/lib/import-dedup';
@@ -462,10 +462,16 @@ export const shareLineSchema = z.object({
   category: z.string().max(120).nullable(),
 });
 
+export const paperSettingsSchema = z.object({
+  ink: z.int().min(paperControls.ink.min).max(paperControls.ink.max).multipleOf(paperStep),
+  size: z.int().min(paperControls.size.min).max(paperControls.size.max).multipleOf(paperStep),
+});
+
 // Both directions travel together: a snapshot showing only what someone
 // owes, while omitting what they are owed back, overstates the debt.
 export const shareLinkSchema = z
   .object({
+    paperSettings: paperSettingsSchema.optional(),
     paper: z.enum(Object.keys(billDesigns) as [BillDesign, ...BillDesign[]]).optional(),
     personName: z.string().min(1).max(120),
     groupedByCategory: z.boolean(),

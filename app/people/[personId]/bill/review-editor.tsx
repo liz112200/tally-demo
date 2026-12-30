@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { BillDesignPicker } from '@/app/_components/bill-design-picker';
-import { demoSharingNote, guestCopy, type BillDesign } from '@/lib/bill-design';
+import { defaultPaperSettings, demoSharingNote, guestCopy, paperStyle, type BillDesign } from '@/lib/bill-design';
 import { initialSelection } from '@/lib/running-balance';
 import { billPreferences, billLine, compareBills, composeBill, type BillReview, type ReviewItem, type ReviewSource } from '@/lib/bill-review';
 import { formatUSD, toCents } from '@/lib/money';
@@ -30,6 +30,7 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
   const running = preferences.format === 'running';
   const [selected, setSelected] = useState(() => initialSelection(comparison, running));
   const [grouped, setGrouped] = useState(data.preferences?.grouped ?? initialGrouped);
+  const [paperSettings, setPaperSettings] = useState(data.preferences?.paperSettings ?? defaultPaperSettings);
   const [paper, setPaper] = useState<BillDesign>(data.preferences?.paper ?? 'classic');
   function switchFormat(format: 'running' | 'outstanding') {
     const latest = data.bills[0].id;
@@ -154,7 +155,7 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
     request.current ||= crypto.randomUUID();
     setBusyAction('publish'); setError('');
     try {
-      const result = await publishReviewedBill({ personId: data.personId, requestId: request.current, selected: [...selected], compareId, version, paper, grouped, preferences });
+      const result = await publishReviewedBill({ personId: data.personId, requestId: request.current, selected: [...selected], compareId, version, paper, paperSettings, grouped, preferences });
       if ('href' in result) setHref(result.href);
       else { setError(result.error ?? 'Please try again.'); setStale('stale' in result); }
     } catch { setError('Couldn’t confirm the link. Try again.'); }
@@ -276,8 +277,8 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
         {!open.length && <p>{canPublish ? 'Everything is settled. You can share a paid-in-full receipt.' : 'Everything is settled.'}</p>}
       </fieldset>
       <section className="review-preview">
-        <div className="flex items-center justify-between gap-3"><h2>Recipient preview</h2><BillDesignPicker design={paper} onChange={setPaper} name={data.name} net={snapshot.netCents} /></div>
-        <div className="bill-proof bill-paper mt-3" data-paper={paper}><div className="bill-proof-body">
+        <div className="flex items-center justify-between gap-3"><h2>Recipient preview</h2><BillDesignPicker design={paper} onChange={setPaper} settings={paperSettings} onSettingsChange={setPaperSettings} name={data.name} net={snapshot.netCents} /></div>
+        <div className="bill-proof bill-paper mt-3" data-paper={paper} style={paperStyle(paperSettings)}><div className="bill-proof-body">
           <span className="guest-stamp">Shared bill</span><h3>{guestCopy.heading(data.name)}</h3>
           {snapshot.statement ? <StatementSummary statement={snapshot.statement} billBase={billBase} /> : (['owed','owing'] as const).map(side => {
             const lines = snapshot[side]; if (!lines.length) return null;
@@ -288,7 +289,7 @@ export function ReviewEditor({ data: initialData, version: initialVersion, group
           })}
           <p>Total <strong>{signed(snapshot.netCents)}</strong></p>
         </div></div>
-        {canPublish && <details onToggle={e => setPreviewOpen(e.currentTarget.open)}><summary>Full preview{selected.size > 0 && ` · ${selected.size} ${selected.size === 1 ? 'item' : 'items'}`}</summary>{previewOpen && <SharedBill embedded snapshot={snapshot} billBase={billBase} note={demo ? demoSharingNote : undefined} />}</details>}
+        {canPublish && <details onToggle={e => setPreviewOpen(e.currentTarget.open)}><summary>Full preview{selected.size > 0 && ` · ${selected.size} ${selected.size === 1 ? 'item' : 'items'}`}</summary>{previewOpen && <SharedBill embedded snapshot={{ ...snapshot, paperSettings }} billBase={billBase} note={demo ? demoSharingNote : undefined} />}</details>}
         <Button className="mt-4 w-full" disabled={!canPublish || working || stale || billBase === null} onClick={publish}><Link2 />{busyAction === 'publish' ? 'Creating…' : 'Create link'}</Button>
         {!canPublish && open.length > 0 && <p className="mt-2 text-sm" role="status">Include at least one item to create a link.</p>}
         {error && <p role="alert" className="mt-2">{error} {stale && <Button variant="outline" onClick={() => window.location.reload()}>Refresh draft</Button>}</p>}

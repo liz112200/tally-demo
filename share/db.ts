@@ -1,4 +1,4 @@
-import { readBillDesign } from '@shared/bill-design';
+import { decodeBillPaper } from '@shared/bill-design';
 import { availableStatement, availablePreviousBalances, type BillSnapshot, type PreviousBalance, type ShareSnapshotLine } from '@shared/bill-snapshot';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -57,7 +57,7 @@ export async function getSnapshot(token: string): Promise<BillSnapshot | null> {
   const publicLines = (lines: ShareSnapshotLine[]) => previousBalances?.length ? lines.filter(line => !line.carried) : lines;
   return {
     statement, previousBalances,
-    paper: readBillDesign(row.paper),
+    ...decodeBillPaper(row.paper),
     personName: row.personName,
     groupedByCategory: row.groupedByCategory,
     createdAt: row.createdAt,

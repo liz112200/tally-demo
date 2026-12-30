@@ -8,7 +8,7 @@ import { purchaseDetails, type PurchaseItem } from '@/lib/bill-products';
 import type { BillReview, PriorItem, ReviewPayment } from '@/lib/bill-review';
 import type { ShareSnapshotLine } from '@/lib/bill-snapshot';
 import { matchOlderBill, type ShareHistory } from '@/lib/older-bill-matches';
-import { readBillDesign } from '@/lib/bill-design';
+import { decodeBillPaper } from '@/lib/bill-design';
 import { shareStatus } from '@/lib/allocations';
 
 // Load all item splits in one batch, including purchases paid off between
@@ -92,7 +92,7 @@ export async function readBillReview(tx: Tx, personId: string) {
     .orderBy(desc(shareLinks.createdAt), desc(shareLinks.id));
   const saved = bills.find(bill => bill.state);
   const data: BillReview = {
-    preferences: saved?.state ? { ...saved.state.preferences, paper: readBillDesign(saved.paper), grouped: saved.grouped } : undefined,
+    preferences: saved?.state ? { ...saved.state.preferences, ...decodeBillPaper(saved.paper), grouped: saved.grouped } : undefined,
     credits: [...credits.values()].filter(entry => entry.amount > 0),
     personId, name: person.name,
     items: rows.reverse().map(row => ({

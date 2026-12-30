@@ -15,6 +15,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+    --winter-filter: brightness(1.45) saturate(.8);
     --background: #101010;
     --foreground: #f0f0f0;
     --card: #202020;

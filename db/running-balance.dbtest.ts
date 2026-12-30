@@ -75,7 +75,9 @@ it('publishes one payment spanning two bills, remembers private choices, then is
       const compareId = data.bills[0]?.id ?? '';
       const preferences = { ...billPreferences(data), ...options };
       const selected = [...initialSelection(compareBills(data, compareId), preferences.format === 'running')];
-      const draft = { personId, requestId: randomUUID(), compareId, selected, version, preferences, paper: 'waves', grouped: true };
+      const paperSettings = compareId ? { ink: 60, size: 135 } : undefined;
+      const draft = { personId, requestId: randomUUID(), compareId, selected, version, preferences, paper: 'waves', paperSettings, grouped: true };
+      expect(await publishReviewedBill({ ...draft, paperSettings: { ink: 500, size: 100 } })).toHaveProperty('error');
       const result = await publishReviewedBill(draft);
       if (!('href' in result)) throw new Error(result.error);
       expect(await publishReviewedBill(draft)).toEqual(result);
@@ -90,12 +92,15 @@ it('publishes one payment spanning two bills, remembers private choices, then is
     await charge('2026-11-12', 300000, 'Secret merchant');
     await pay();
     const second = await publish({ showItems: false });
+    expect(second.paperSettings).toEqual({ ink: 60, size: 135 });
+    expect((await getShareLinkByToken(first.token))!.paperSettings).toEqual({ ink: 100, size: 100 });
     expect(second.netCents).toBe(200000);
     expect(second.statement?.rows.map(r => r.amount)).toEqual([100000, 300000, -200000]);
     expect(second.statement?.token).toBe(first.token);
     expect(JSON.stringify(second)).not.toMatch(/secret merchant|shareId|paymentIds/i);
     const review = (await loadBillReview(personId))!.data;
     expect(review.preferences).toMatchObject({ format: 'running', showItems: false, paper: 'waves', grouped: true });
+    expect(review.preferences?.paperSettings).toEqual(second.paperSettings);
     expect(review.bills[0].items[0].outstandingCents).toBe(200000);
     expect((await loadBillReview(await person('Another person')))!.data.preferences).toBeUndefined();
     await revokeSharedBill(review.bills[1].id);

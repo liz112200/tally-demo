@@ -6,7 +6,7 @@ import { requireUser } from '@/app/_lib/session';
 import { getSharedBillHistory } from '@/db/queries';
 import { getBillLinkBase } from '@/app/_lib/bill-links';
 import { billHref } from '@/lib/share-summary';
-import { billDesigns, readBillDesign } from '@/lib/bill-design';
+import { billDesigns, decodeBillPaper } from '@/lib/bill-design';
 import { formatUSD, toCents } from '@/lib/money';
 import { BillLinkActions } from './bill-link-actions';
 
@@ -41,7 +41,7 @@ export default async function SharedBillHistoryPage({ searchParams }: {
       ) : (
         <ul className="mt-6 divide-y border-y" aria-label="Shared bills">
           {bills.map(bill => {
-            const paper = readBillDesign(bill.paper);
+            const { paper } = decodeBillPaper(bill.paper);
             return (
               <li key={bill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-4">
                 <div className="flex min-w-0 items-center gap-3">

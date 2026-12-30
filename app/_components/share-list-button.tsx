@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useIsDemo } from '@/app/_lib/use-demo';
 import { BillDesignPicker } from './bill-design-picker';
-import { demoSharingNote, type BillDesign } from '@/lib/bill-design';
+import { defaultPaperSettings, demoSharingNote, type BillDesign } from '@/lib/bill-design';
 import { Check, Link2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -51,6 +51,7 @@ export function ShareListButton({
   // the wall of text the link exists to avoid.
   const TEASER_LINES = 3;
 
+  const [paperSettings, setPaperSettings] = useState(defaultPaperSettings);
   const [design, setDesign] = useState<BillDesign>('classic');
   const needsLink = owed.length + owing.length > INLINE_LIMIT || design !== 'classic';
   // What the message looks like with no link — also exactly what is sent when
@@ -88,6 +89,7 @@ export function ShareListButton({
       const published = await createShareLink({
         personName,
         paper: design,
+        paperSettings,
         groupedByCategory: groupBy === 'category',
         owed,
         owing,
@@ -174,7 +176,7 @@ export function ShareListButton({
 
   return (
     <span className={cn('inline-flex gap-1', className, 'h-auto w-full flex-wrap items-center justify-end')}>
-      {text && <BillDesignPicker design={design} onChange={setDesign} name={personName} net={sumLines(owed) - sumLines(owing)} />}
+      {text && <BillDesignPicker design={design} onChange={setDesign} settings={paperSettings} onSettingsChange={setPaperSettings} name={personName} net={sumLines(owed) - sumLines(owing)} />}
       <Button
         type="button"
         variant="outline"

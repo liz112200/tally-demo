@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="104" viewBox="0 0 400 104">
+  <defs>
+    <g id="f" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M1-4Q0 32-1 65" stroke="#805739" stroke-width="2.3" fill="none" />
+      <path d="M0 1Q-2 12-10 16L-4 15Q-6 21-16 26L-7 24Q-10 32-19 37L-8 34Q-10 42-23 48L-11 46Q-16 53-27 56Q-14 58-4 54L-6 58 2 55Q9 58 18 58L13 53Q19 56 27 54Q17 49 12 42L22 44Q12 38 9 32L19 33Q9 26 6 21L15 23Q4 15 4 12L9 13Z" fill="currentColor" />
+      <path d="M0 6L-1 53M-4 14l4-4 4 3M-8 22l8-6 7 4M-11 32Q-4 29 0 23L11 30M-15 43Q-6 40-1 31Q5 37 14 40M-19 53Q-7 50-1 42Q8 48 16 50M-3 25l-2 5M6 36l4 6M-9 48l-2 5" fill="none" stroke="#f6edd6" stroke-width="1.25" />
+      <path d="M-6 18l-5 4m6 14-4 5m19 4 4 3M4 13l3 4M-1 46l-2 6" fill="none" stroke="#154c44" stroke-width="1.4" />
+    </g>
+    <g id="bird">
+      <path d="M-4-3Q-5-8-1-12L0-7C8-10 11 1 4 4Q-2 9-10 3L-21 7-17 2-22 0-11-1Z" fill="#b53328" />
+      <path d="M-3-3Q-9-5-14 0Q-8 3-3 1Z" fill="#722f27" />
+      <circle cx="4" cy="-4" r="1.35" fill="#231e19" />
+      <path d="M8-4 14-2 8 0Z" fill="#d99438" />
+      <path d="M0 5v3m-5-4-1 4" stroke="#805739" stroke-width="1" />
+    </g>
+    <g id="tall" fill="none" stroke="currentColor" stroke-linecap="round">
+      <path d="M0-2Q-3 46 0 70" stroke-width="2" />
+      <path d="M-6 9 0 3 5 8M-10 18Q-3 13 0 10L9 17M-11 26-1 18 10 24M-13 34-1 25 13 34M-15 43Q-6 40-1 33Q5 40 15 42M-17 52Q-9 50-1 41L15 50M-19 61Q-6 57 0 49Q6 57 18 61" stroke-width="3.5" />
+      <path d="M-7 8l-1 5M6 13l2 7M-5 14l-2 7M-7 22l-2 7M4 21l4 8M9 30l1 5M-7 30l-2 8M-10 40l-3 7M10 40l1 5M-5 47l-3 7M7 46l4 8M-10 56l-2 8M11 57l2 6" stroke-width="1.6" />
+    </g>
+    <g id="home">
+      <path d="M-25 0V-28L-7-48 12-30H29V-2Z" fill="currentColor" />
+      <path d="M11-2V-28H29V-1Z" fill="#793e32" opacity=".5" />
+      <path d="M-8-46 10-27H33L16-46Z" fill="#80acb8" />
+      <path d="M16-40V-54H22V-35" fill="#ac5137" />
+      <path d="M-29-26-8-49 14-26M-8-49H17L34-28" stroke="#375664" stroke-linejoin="round" fill="none" stroke-width="3.8" />
+      <path d="M-9-46H15L31-29H13Z" fill="#effaff" />
+      <path fill="#f6d384" d="M-21-20h6v8h-6ZM-1-20h6v8h-6ZM16-20h7v8h-7ZM-11-32h6v6h-6Z" />
+      <path d="M-11-1V-16H-5V-1" fill="#4f4340" />
+      <path d="M-25-5H10M-25-9H10M-24-23H8" stroke="#fff5d9" stroke-width="1.1" opacity=".6" />
+      <path d="M18-57Q26-62 18-66T22-75" fill="none" stroke="#7b9ea5" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+    <path id="hills" d="M0 0Q63-14 137-2T292 0Q348-10 400 0M0 6Q67-5 126 4M248 9Q324-8 400 6" stroke="#7095a2" stroke-width="2" fill="none" />
+  </defs>
+  <g transform="translate(0 -193)">
+    <use href="#hills" transform="translate(0 286) rotate(0) scale(1)" />
+    <use href="#tall" transform="translate(30 224) rotate(-2) scale(0.87)" color="#296652" />
+    <use href="#home" transform="translate(72 277) rotate(0) scale(0.65)" color="#c5563e" />
+    <use href="#f" transform="translate(108 221) rotate(-2) scale(0.85)" color="#296652" />
+    <use href="#tall" transform="translate(161 250) rotate(-2) scale(0.65)" color="#296652" />
+    <use href="#f" transform="translate(195 202) rotate(-2) scale(1.27)" color="#296652" />
+    <use href="#home" transform="translate(249 290) rotate(0) scale(1.1)" color="#c5563e" />
+    <use href="#home" transform="translate(303 283) rotate(0) scale(0.69)" color="#548193" />
+    <use href="#tall" transform="translate(345 195) rotate(-2) scale(1.18)" color="#296652" />
+    <use href="#f" transform="translate(377 234) rotate(-2) scale(0.7)" color="#296652" />
+    <use href="#bird" transform="translate(136 277) rotate(5) scale(0.8)" />
+  </g>
+</svg>
