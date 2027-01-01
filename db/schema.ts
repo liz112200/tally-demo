@@ -1020,3 +1020,43 @@ export const raisedRowReviews = pgTable(
     index('raised_row_reviews_transaction').on(table.transactionId),
   ],
 );
+
+// Opt-in per person. Receipt tokens are never portal credentials.
+export const recipientPortals = pgTable('recipient_portals', {
+  personId: uuid('person_id').primaryKey().references(() => persons.id, { onDelete: 'cascade' }),
+  enabled: boolean('enabled').notNull().default(false),
+  email: text('email'),
+  generation: uuid('generation').notNull().defaultRandom(),
+  codeHash: text('code_hash'),
+  codeBill: uuid('code_bill'),
+  codeExpires: timestamp('code_expires', { withTimezone: true }),
+  attempts: integer('attempts').notNull().default(0),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  sends: integer('sends').notNull().default(0),
+  windowAt: timestamp('window_at', { withTimezone: true }),
+});
+
+export const recipientSessions = pgTable('recipient_sessions', {
+  hash: text('hash').primaryKey(),
+  personId: uuid('person_id').notNull().references(() => recipientPortals.personId, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+});
+
+export const contributions = pgTable('contributions', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull().references(() => recipientPortals.personId, { onDelete: 'cascade' }),
+  billId: uuid('bill_id').references(() => shareLinks.id, { onDelete: 'set null' }),
+  state: text('state').notNull(),
+  revision: integer('revision').notNull(),
+  entry: jsonb('entry').$type<import('../lib/portal').Entry>().notNull(),
+  events: jsonb('events').$type<import('../lib/portal').EntryEvent[]>().notNull(),
+  shareId: uuid('share_id').references(() => splitShares.id, { onDelete: 'set null' }),
+  settlementId: uuid('settlement_id').references(() => settlements.id, { onDelete: 'set null' }),
+  bankId: uuid('bank_id').references(() => transactions.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index('contributions_inbox').on(t.personId, t.state, t.updatedAt),
+  uniqueIndex('contributions_bank').on(t.bankId),
+  check('contribution_state', sql`${t.state} in ('pending','changes','approved','linked','declined','withdrawn')`),
+  check('contribution_target', sql`num_nonnulls(${t.shareId}, ${t.settlementId}) <= 1`),
+]);

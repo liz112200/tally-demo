@@ -1,0 +1,30 @@
+.portal { font-size: .94rem; color: var(--foreground); overflow-wrap: anywhere; --ink: light-dark(#20384a,#cae2ef); --on-ink: light-dark(white,#182735) }
+.portal, .portal form, .portal article, .portal-stack, .portal dialog[open] { display: grid; gap: .85rem; min-width: 0; grid-template-columns: minmax(0,1fr); align-content:start }
+.portal-launch { width: min(34rem, calc(100% - 2rem)); margin: -1rem auto 3rem; }
+.portal-admin { width: min(39rem, calc(100% - 2rem)); margin: 2rem auto 6rem }
+.portal article, .portal-admin form { background: var(--card); padding: 1rem; border: 1px solid var(--border); border-radius: 12px; gap:.55rem }
+.portal h2, .portal-admin h1 { font: italic 1.55rem/1.2 Georgia,serif }
+.portal small, .portal time { color:var(--muted-foreground); display:block; font-size:.82rem }
+.portal b { font: 600 1em var(--font-mono),monospace; white-space:nowrap }
+.portal .portal-balance { padding: 1rem; border-block: 1px dashed var(--ticket-rule); font-size:1.05rem }
+.portal-balance b { font-size:1.42em }
+.portal-line,.portal nav { display:flex; justify-content:space-between; gap:.55rem; align-items:center; flex-wrap:wrap }
+.portal nav { padding:4px; border-radius:12px; background:color-mix(in srgb,var(--ink) 8%,var(--card)); gap:3px }
+.portal button,.portal input,.portal select,.portal textarea { min-width:0; font:inherit; color:inherit; background:var(--card); border:1px solid var(--border); border-radius:9px; padding:.55rem .8rem; min-height:44px }
+.portal nav button { flex:1; padding-inline:.35rem; border:0; background:transparent; font-size:.88rem }
+.portal button { cursor:pointer; font-weight:550 }
+.portal button:hover { box-shadow:inset 0 0 0 1px var(--ink) }
+.portal button:disabled { opacity:.5; cursor:default }
+.portal button.solid,.portal button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); border-color:var(--ink) }
+.portal .text, .portal a { background:none; padding-inline:0; border:none; color:var(--ink); text-decoration:underline; text-underline-offset:4px }
+.portal a.portal-line { border-bottom:1px dashed var(--border); padding-block:.8rem; text-decoration:none }
+.portal label,.portal summary { font-size:.9rem; cursor:pointer }
+.portal :is(input:not([type=checkbox]),textarea,select) { display:block; font-size:16px; width:100%; margin-top:.25rem }
+.portal input[type=checkbox] { min-height:0; vertical-align:middle; width:1rem; height:1rem }
+.portal-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:.65rem }
+.portal dialog { width:min(28rem,100%); background:var(--ticket); color:var(--foreground); margin:auto; padding:1.2rem; border:1px solid var(--border); border-radius:18px; max-height:96dvh; overscroll-behavior:contain }
+.portal dialog::backdrop { background:#0a192976 }
+body:has(.portal dialog[open]) { overflow:hidden }
+.portal [role=alert] { color:light-dark(#a43118,#ffb59a) }
+.updates-log li { border-left:2px solid var(--ticket-rule); margin:.75rem 0 .75rem .3rem; padding-left:.85rem; font-size:.9rem }
+@media(max-width:500px){ .portal dialog { margin:auto auto 0; border-radius:18px 18px 0 0; padding-bottom:calc(1rem + env(safe-area-inset-bottom)) } }

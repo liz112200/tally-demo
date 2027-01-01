@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import './globals.css';
+import '../lib/portal.css';
 import './ledger.css';
 import '../lib/bill-paper.css';
 import { DemoProvider } from './_lib/use-demo';

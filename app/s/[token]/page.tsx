@@ -1,3 +1,6 @@
+import { portalAction } from './actions';
+import { hasPortal } from '@/share/portal-server';
+import { RecipientPortal } from '@/share/app/_components/recipient-portal';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getShareLinkByToken } from '@/db/queries';
@@ -23,5 +26,7 @@ export default async function SharedListPage({
   const [snapshot, billBase] = await Promise.all([getShareLinkByToken(token), getBillLinkBase()]);
   if (!snapshot) notFound();
 
-  return <SharedBill snapshot={snapshot} billBase={billBase} note={isDemoMode() ? demoSharingNote : undefined} />;
+  const bill = <SharedBill snapshot={snapshot} billBase={billBase} note={isDemoMode() ? demoSharingNote : undefined} />;
+  if (!isDemoMode() || !(await hasPortal(token, true))) return bill;
+  return <RecipientPortal action={portalAction} token={token} paper={snapshot.paper} settings={snapshot.paperSettings} demo={true}>{bill}</RecipientPortal>;
 }

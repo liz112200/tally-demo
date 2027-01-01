@@ -1,3 +1,6 @@
+import { portalAction } from './actions';
+import { hasPortal } from '../../../portal-server';
+import { RecipientPortal } from '@/app/_components/recipient-portal';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getSnapshot } from '@/db';
@@ -20,5 +23,7 @@ export default async function SharedListPage({
   const snapshot = await getSnapshot(token);
   if (!snapshot) notFound();
 
-  return <SharedBill snapshot={snapshot} billBase="" />;
+  const bill = <SharedBill snapshot={snapshot} billBase="" />;
+  if (!(await hasPortal(token, false))) return bill;
+  return <RecipientPortal action={portalAction} token={token} paper={snapshot.paper} settings={snapshot.paperSettings} demo={false}>{bill}</RecipientPortal>;
 }

@@ -74,6 +74,7 @@ export type PersonSettlement = {
 // and settlements that explain it. The owner gets a PersonView too, but only
 // identity fields matter for them (their shares are their own spending).
 export type PersonView = {
+  pendingUpdates?: number;
   id: string;
   name: string;
   isOwner: boolean;
@@ -969,6 +970,9 @@ function PersonLine({
       {open && (
         <div className="space-y-3 border-t bg-muted/30 px-3 py-3">
           <NetHeadline person={person} name={displayName} />
+          {!person.deleted && !person.isOwner && <Link href={'/people/updates?person='+person.id} className="text-sm underline underline-offset-4">
+            Private portal{person.pendingUpdates ? ' · '+person.pendingUpdates+' pending' : ''}
+          </Link>}
 
           {/* One control row for the whole person: the sort applies to both
               directions, and Share sends both sides plus the net. */}

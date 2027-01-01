@@ -13,11 +13,9 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-// This app deliberately declares only share_links, not the app's full schema.
-// It is the public face of a private ledger, so the isolation is the point:
-// there is no table definition here for transactions, splits, or people, and
-// no query that could reach them. The columns mirror db/schema.ts in the
-// parent app; migrations are owned there and never run from this project.
+// Public snapshots use only share_links. The separate, authenticated portal
+// uses scoped receipt and balance projections plus its own tables. Neither
+// path loads bank transactions. The parent app owns all migrations.
 const shareLinks = pgTable('share_links', {
   id: uuid('id').primaryKey(),
   statement: jsonb('statement').$type<NonNullable<BillSnapshot['statement']>>(),

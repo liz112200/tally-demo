@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import '../../lib/portal.css';
 import '../../lib/bill-paper.css';
 import { Geist, Geist_Mono } from 'next/font/google';
 

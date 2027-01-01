@@ -623,46 +623,49 @@ export async function insertExternalExpense(input: {
   description: string;
   categoryId?: string | null;
 }): Promise<{ shareId: string }> {
-  return db.transaction(async (tx) => {
-    if (input.categoryId) {
-      const [category] = await tx.select({ id: categories.id }).from(categories)
-        .where(and(eq(categories.id, input.categoryId), eq(categories.countsAsSpending, true)))
-        .for('share');
-      if (!category) throw new UnavailableExpenseCategoryError();
-    }
-    const [split] = await tx
-      .insert(splits)
-      .values({
-        transactionId: null,
-        payerPersonId: input.payerPersonId,
-        method: 'equal',
-        taxCents: 0,
-        tipCents: 0,
-        date: input.date,
-        description: input.description,
-        categoryId: input.categoryId,
-      })
-      .returning({ id: splits.id });
-    const [share] = await tx
-      .insert(splitShares)
-      .values({
-        splitId: split.id,
-        personId: input.ownerId,
-        amountCents: input.amountCents,
-        inputAmountCents: null,
-        inputPercent: null,
-      })
-      .returning({ id: splitShares.id });
-    await consumeCreditForShares(tx, [
-      {
-        shareId: share.id,
-        counterpartyId: input.payerPersonId,
-        direction: 'outgoing',
-        amountCents: input.amountCents,
-      },
-    ]);
-    return { shareId: share.id };
-  });
+  return db.transaction(tx => recordExternalShare(tx, input));
+}
+
+export async function recordExternalShare(tx: Tx, input: Parameters<typeof insertExternalExpense>[0]) {
+  await tx.execute(sql`select id from persons where id = ${input.payerPersonId} for update`);
+  if (input.categoryId) {
+    const [category] = await tx.select({ id: categories.id }).from(categories)
+      .where(and(eq(categories.id, input.categoryId), eq(categories.countsAsSpending, true)))
+      .for('share');
+    if (!category) throw new UnavailableExpenseCategoryError();
+  }
+  const [split] = await tx
+    .insert(splits)
+    .values({
+      transactionId: null,
+      payerPersonId: input.payerPersonId,
+      method: 'equal',
+      taxCents: 0,
+      tipCents: 0,
+      date: input.date,
+      description: input.description,
+      categoryId: input.categoryId,
+    })
+    .returning({ id: splits.id });
+  const [share] = await tx
+    .insert(splitShares)
+    .values({
+      splitId: split.id,
+      personId: input.ownerId,
+      amountCents: input.amountCents,
+      inputAmountCents: null,
+      inputPercent: null,
+    })
+    .returning({ id: splitShares.id });
+  await consumeCreditForShares(tx, [
+    {
+      shareId: share.id,
+      counterpartyId: input.payerPersonId,
+      direction: 'outgoing',
+      amountCents: input.amountCents,
+    },
+  ]);
+  return { shareId: share.id };
 }
 
 // Hard-delete an external split (its share and any allocations against it
@@ -1281,54 +1284,58 @@ export async function insertSettlementWithAllocations(input: {
   note: string | null;
   manualAllocations?: { shareId: string; amountCents: number }[];
 }): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [settlement] = await tx
-      .insert(settlements)
-      .values({
-        personId: input.personId,
-        amountCents: input.amountCents,
-        direction: input.direction,
-        date: input.date,
-        note: input.note,
-      })
-      .returning({ id: settlements.id });
+  await db.transaction(tx => recordIncomingOrOutgoing(tx, input));
+}
 
-    const shares = await outstandingSharesFor(tx, input.personId, input.direction);
+export async function recordIncomingOrOutgoing(tx: Tx, input: Parameters<typeof insertSettlementWithAllocations>[0]) {
+  await tx.execute(sql`select id from persons where id = ${input.personId} for update`);
+  const [settlement] = await tx
+    .insert(settlements)
+    .values({
+      personId: input.personId,
+      amountCents: input.amountCents,
+      direction: input.direction,
+      date: input.date,
+      note: input.note,
+    })
+    .returning({ id: settlements.id });
 
-    let allocations: { splitShareId: string; amountCents: number }[];
-    if (input.manualAllocations && input.manualAllocations.length > 0) {
-      const outstandingById = new Map(shares.map((s) => [s.shareId, s.outstandingCents]));
-      // createSettlement already rejects a request that sums past the
-      // payment; the budget here only absorbs per-share clamping races.
-      let budget = input.amountCents;
-      allocations = [];
-      for (const a of input.manualAllocations) {
-        if (budget <= 0) break;
-        const cap = outstandingById.get(a.shareId) ?? 0;
-        const take = Math.min(a.amountCents, cap, budget);
-        if (take > 0) {
-          allocations.push({ splitShareId: a.shareId, amountCents: take });
-          budget -= take;
-        }
+  const shares = await outstandingSharesFor(tx, input.personId, input.direction);
+
+  let allocations: { splitShareId: string; amountCents: number }[];
+  if (input.manualAllocations && input.manualAllocations.length > 0) {
+    const outstandingById = new Map(shares.map((s) => [s.shareId, s.outstandingCents]));
+    // createSettlement already rejects a request that sums past the
+    // payment; the budget here only absorbs per-share clamping races.
+    let budget = input.amountCents;
+    allocations = [];
+    for (const a of input.manualAllocations) {
+      if (budget <= 0) break;
+      const cap = outstandingById.get(a.shareId) ?? 0;
+      const take = Math.min(a.amountCents, cap, budget);
+      if (take > 0) {
+        allocations.push({ splitShareId: a.shareId, amountCents: take });
+        budget -= take;
       }
-    } else {
-      allocations = allocateFifo(input.amountCents, shares).allocations.map((a) => ({
+    }
+  } else {
+    allocations = allocateFifo(input.amountCents, shares).allocations.map((a) => ({
+      splitShareId: a.splitShareId,
+      amountCents: a.amountCents,
+    }));
+  }
+
+  if (allocations.length > 0) {
+    await tx.insert(settlementAllocations).values(
+      allocations.map((a) => ({
+        settlementId: settlement.id,
+        picked: Boolean(input.manualAllocations?.length),
         splitShareId: a.splitShareId,
         amountCents: a.amountCents,
-      }));
-    }
-
-    if (allocations.length > 0) {
-      await tx.insert(settlementAllocations).values(
-        allocations.map((a) => ({
-          settlementId: settlement.id,
-          picked: Boolean(input.manualAllocations?.length),
-          splitShareId: a.splitShareId,
-          amountCents: a.amountCents,
-        })),
-      );
-    }
-  });
+      })),
+    );
+  }
+  return settlement.id;
 }
 
 // Settlements cascade-delete their allocations (returning that amount to the

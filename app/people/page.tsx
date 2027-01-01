@@ -1,3 +1,4 @@
+import { portalCounts } from '@/db/portal';
 import { ownerToday } from '@/app/_lib/owner-day';
 import Link from 'next/link';
 import { History } from 'lucide-react';
@@ -36,12 +37,13 @@ export const dynamic = 'force-dynamic';
 // owner owes them, share by share, minus settlement allocations.
 export default async function PeoplePage() {
   await requireUser();
-  const [persons, debtShares, settlements, allocationDetails, categories] = await Promise.all([
+  const [persons, debtShares, settlements, allocationDetails, categories, counts] = await Promise.all([
     getAllPersons(),
     getDebtShares(),
     getSettlements(),
     getSettlementAllocationDetails(),
     getCategories(),
+    portalCounts(),
   ]);
 
   const balances = new Map(
@@ -138,6 +140,7 @@ export default async function PeoplePage() {
     return {
       id: p.id,
       name: p.name,
+      pendingUpdates: counts.find(c=>c.id===p.id)?.n,
       isOwner: p.isOwner,
       deleted: p.deleted,
       addedOn: p.createdAt.toISOString().slice(0, 10),
@@ -192,6 +195,7 @@ export default async function PeoplePage() {
       <div className="mb-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-tight">People</h1>
+          <Link href="/people/updates" className="text-sm underline underline-offset-4">Recipient updates{counts.length>0 && ' ('+counts.reduce((n,c)=>n+c.n,0)+')'}</Link>
           <Link href="/people/shared-bills" className="inline-flex items-center gap-1.5 text-sm underline underline-offset-4">
             <History size={15} aria-hidden /> Shared bill history
           </Link>

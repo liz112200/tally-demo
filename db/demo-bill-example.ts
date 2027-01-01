@@ -33,6 +33,11 @@ export async function addDemoBillExample(connection: Pick<ReturnType<typeof driz
       at, person, jsonb_agg(jsonb_build_object('shareId',share,'cash',cash,'allocated',allocated) ORDER BY date DESC, share)
     FROM entries GROUP BY id, name, at, person ON CONFLICT (id) DO NOTHING
   `);
+  await connection.execute(sql`
+    INSERT INTO recipient_portals (person_id,enabled)
+    SELECT id,true FROM persons WHERE name='Alex' AND NOT is_owner AND deleted_at IS NULL
+    ON CONFLICT DO NOTHING
+  `);
   // A pre-tracking bill with one original label and one shorter receipt label.
   const legacyId = sql`md5(person::text || 'older-bill-example')`;
   const exampleId = sql`overlay(overlay(${legacyId} placing '4' from 13 for 1) placing '8' from 17 for 1)::uuid`;
