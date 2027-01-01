@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import '../lib/portal.css';
 import './ledger.css';
@@ -54,6 +55,7 @@ export default async function RootLayout({
           {isDemoMode() && <DemoOrientationStrip dismissed={orientationDismissed} />}
           {children}
         </DemoProvider>
+        {isDemoMode() && process.env.VERCEL_ENV === 'production' && <Analytics />}
       </body>
     </html>
   );

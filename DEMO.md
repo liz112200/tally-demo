@@ -67,6 +67,13 @@ hashes only.
    Never run `npm run db:migrate` for the demo: `drizzle.config.ts` reads
    `.env.local`, which is production.
 
+## Traffic
+
+Enable Web Analytics in the `tally-demo` Vercel project's Analytics tab
+before deploying. Only the public demo (`DEMO_MODE=1` and
+`VERCEL_ENV=production`) loads the tracker. The private app, previews and
+local development are excluded. The daily demo reset leaves analytics intact.
+
 ## Resets
 
 `db/demo-reset.ts` rebuilds everything for today's date. It runs from the
