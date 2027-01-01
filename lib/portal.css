@@ -55,7 +55,17 @@ body:has(.portal dialog[open]) { overflow:hidden }
 .portal button.entry-close:hover { box-shadow:none; background:color-mix(in srgb,var(--ink) 7%,transparent) }
 .portal article.draft-card { border-style:dashed; gap:.25rem }
 .portal .draft-card small { font-size:.8rem }
-.portal .activity-heading select { width:auto; max-width:100%; font-size:.9rem; min-height:38px; margin:0 }
+.portal .activity-heading { justify-content:flex-start; gap:.5rem 1rem }
+.activity-filter { position:relative; max-width:100% }
+.portal .activity-filter select {
+  width:auto; max-width:100%; field-sizing:content; margin:0; min-height:38px;
+  font-size:.9rem; padding:.4rem 2rem .4rem .75rem; cursor:pointer; appearance:none;
+}
+.activity-filter::after {
+  content:""; position:absolute; right:.85rem; top:50%; pointer-events:none;
+  width:.45rem; height:.45rem; border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  transform:translateY(-70%) rotate(45deg);
+}
 .portal .balance-overview { display:grid; gap:.32rem; border-top:1px dashed var(--ticket-rule); padding-block:.95rem .25rem }
 .portal .balance-now { font-size:1.06rem; color:var(--ink) }
 .balance-now b { font-size:clamp(1.65rem,7vw,2.16rem); letter-spacing:-.055em }

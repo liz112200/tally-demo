@@ -490,18 +490,20 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
           {activity && (
             <div className="portal-line activity-heading">
               <h2>Activity</h2>
-              <select
-                aria-label="Filter activity"
-                disabled={busy}
-                value={filter}
-                onChange={(e) => navigate('Activity', e.target.value as ActivityFilter)}
-              >
-                {Object.entries(activityFilters).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              <span className="activity-filter">
+                <select
+                  aria-label="Filter activity"
+                  disabled={busy}
+                  value={filter}
+                  onChange={(e) => navigate('Activity', e.target.value as ActivityFilter)}
+                >
+                  {Object.entries(activityFilters).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </div>
           )}
           {!activity && changes > 0 && (
