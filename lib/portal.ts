@@ -24,7 +24,21 @@ export type Update = {
   events: EntryEvent[];
 };
 export type Totals = { incoming: number; outgoing: number; credit: number; prepaid: number };
+export const activityFilters = {
+  all: 'All updates',
+  changes: 'Changes requested',
+  pending: 'Pending',
+  approved: 'Approved',
+  declined: 'Declined',
+  withdrawn: 'Withdrawn',
+};
+export type ActivityFilter = keyof typeof activityFilters;
+export const pageSize = 10;
 export type Tab = {
+  filter: ActivityFilter;
+  page: number;
+  count: number;
+  active: { id: string; state: string; revision: number; kind: Entry['kind']; amount: number }[];
   totals: Totals;
   owner: string;
   name: string;
@@ -39,7 +53,7 @@ export function direction(value: number, name: string, owner = false) {
   if (!value) return 'Settled';
   return value > 0 === owner ? name + ' owes you' : 'You owe ' + name;
 }
-export function project(base: Totals, entries: Entry[]): Totals {
+export function project(base: Totals, entries: Pick<Entry, 'kind' | 'amount'>[]): Totals {
   const b = { ...base };
   for (const entry of entries) {
     if (entry.kind === 'payment') {
@@ -133,7 +147,9 @@ export const statusLabel: Record<string, string> = {
   linked: 'Matched',
 };
 export type Command =
-  | { action: 'read' | 'logout' | 'request' }
+  | { action: 'read'; filter?: ActivityFilter; page?: number }
+  | { action: 'reply'; id: string; revision: number; note: string }
+  | { action: 'logout' | 'request' }
   | { action: 'verify'; code: string }
   | { action: 'submit'; id: string; revision: number; entry: Entry }
   | { action: 'withdraw'; id: string; revision: number };

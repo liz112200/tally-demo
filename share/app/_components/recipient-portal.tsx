@@ -1,9 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { notifyPortal, watchPortal } from '../../../lib/portal-refresh';
+import { tryParseDollars } from '../../../lib/money';
 import { paperStyle } from '../../../lib/bill-design';
 import type { BillSnapshot } from '../../../lib/bill-snapshot';
 import {
+  activityFilters,
+  pageSize,
+  type ActivityFilter,
   direction,
   draftEntry,
   editable,
@@ -19,7 +24,7 @@ import {
   type Totals,
   type Update,
 } from '../../../lib/portal';
-import { EntrySummary, timestamp, UpdateHistory } from './update-history';
+import { entryDate, EntrySummary, timestamp, UpdateHistory } from './update-history';
 
 function start(update?: Update): Draft {
   const now = new Date();
@@ -76,6 +81,126 @@ function Balance({ totals, owner, label }: { totals: Totals; owner: string; labe
   );
 }
 
+function BalanceOverview({ tab }: { tab: Tab }) {
+  const { totals, owner } = tab;
+  const pending = tab.active.filter((u) => u.state === 'pending');
+  const projected = project(totals, pending);
+  const amount = net(totals),
+    after = net(projected);
+  const sum = (kind: 'payment' | 'expense') =>
+    pending.reduce((total, u) => total + (u.kind === kind ? u.amount : 0), 0);
+  const payments = sum('payment'),
+    expenses = sum('expense');
+  return (
+    <div className="balance-overview">
+      <small>Confirmed balance</small>
+      <div className="portal-line balance-now">
+        <span>{direction(amount, owner)}</span>
+        <b>{money(amount)}</b>
+      </div>
+      {totals.credit > 0 && <p>Your credit · {money(totals.credit)}</p>}
+      {totals.prepaid > 0 && (
+        <p>
+          {owner}’s credit · {money(totals.prepaid)}
+        </p>
+      )}
+      {pending.length > 0 && (
+        <div className="balance-preview">
+          <details>
+            <summary>
+              {pending.length} pending {pending.length === 1 ? 'update' : 'updates'}
+            </summary>
+            {expenses > 0 && (
+              <div className="portal-line">
+                <span>{owner}’s share of expenses</span>
+                <b>{money(expenses)}</b>
+              </div>
+            )}
+            {payments > 0 && (
+              <div className="portal-line">
+                <span>Payments sent</span>
+                <b>{money(payments)}</b>
+              </div>
+            )}
+          </details>
+          <div className="portal-line">
+            <span>
+              After approval{Math.sign(amount) !== Math.sign(after) ? ' · ' + direction(after, owner) : ''}
+            </span>
+            <b>{money(after)}</b>
+          </div>
+          {projected.credit !== totals.credit && <p>Your credit · {money(projected.credit)}</p>}
+          {projected.prepaid !== totals.prepaid && (
+            <p>
+              {owner}’s credit · {money(projected.prepaid)}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DraftSummary({ d, owner }: { d: Draft; owner: string }) {
+  const total = tryParseDollars(d.total);
+  const amount =
+    d.kind === 'payment' || d.split === 'all'
+      ? total
+      : d.split === 'half' && total
+        ? Math.round(total / 2)
+        : tryParseDollars(d.share);
+  return (
+    <>
+      <div className="portal-line">
+        <strong>{d.kind === 'expense' ? d.name.trim() || 'Expense' : d.method}</strong>
+        {amount && amount > 0 && Number.isSafeInteger(amount) ? <b>{money(amount)}</b> : null}
+      </div>
+      <small>
+        {d.date && Number.isFinite(Date.parse(d.date)) ? entryDate(d.date) + ' · ' : ''}
+        {d.kind === 'payment'
+          ? 'Payment'
+          : total && total > 0 && Number.isSafeInteger(total)
+            ? owner + '’s share of ' + money(total)
+            : 'Expense'}
+      </small>
+    </>
+  );
+}
+
+function Reply({
+  name,
+  busy,
+  send,
+}: {
+  name: string;
+  busy: boolean;
+  send: (text: string) => Promise<void>;
+}) {
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="reply-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (text.trim()) void send(text.trim());
+      }}
+    >
+      <textarea
+        rows={2}
+        aria-label={'Reply to ' + name}
+        placeholder={'Reply to ' + name + '…'}
+        maxLength={300}
+        value={text}
+        disabled={busy}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button className="solid" disabled={busy || !text.trim()}>
+        Reply &amp; resubmit
+      </button>
+    </form>
+  );
+}
+
 type Props = Pick<BillSnapshot, 'paper'> & {
   settings: BillSnapshot['paperSettings'];
   action: PortalAction;
@@ -99,7 +224,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   const [draft, setDraft] = useState<Draft>();
   const [closing, setClosing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const inflight = useRef(false);
+  const inflight = useRef<'background' | 'action' | null>(null);
+  const version = useRef(0);
   function open(d: Draft) {
     setInitial(d);
     setDraft(d);
@@ -125,14 +251,17 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   }, [screen]);
   const call = useCallback(
     async (command: Command, add?: boolean, background = false) => {
-      if (inflight.current) return false;
-      inflight.current = true;
+      if (inflight.current && (background || inflight.current === 'action')) return false;
+      const request = ++version.current;
+      inflight.current = background ? 'background' : 'action';
       if (!background) {
         setBusy(true);
         setError('');
       }
       try {
         const r = await action(token, command);
+        if (request !== version.current) return false;
+        if (r.tab && ['submit', 'withdraw', 'reply'].includes(command.action)) notifyPortal();
         if (r.locked) {
           setTab(undefined);
           setDrafts([]);
@@ -161,10 +290,10 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
         }
         return !!r.tab;
       } catch {
-        setError('Connection lost. Try again.');
+        if (request === version.current) setError('Connection lost. Try again.');
         return false;
       } finally {
-        inflight.current = false;
+        if (request === version.current) inflight.current = null;
         if (!background) setBusy(false);
       }
     },
@@ -172,15 +301,10 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   );
   useEffect(() => {
     if (!tab || screen === 'Receipt' || draft) return;
-    const refresh = () => {
-      if (!document.hidden) void call({ action: 'read' }, undefined, true);
-    };
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener('focus', refresh);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-    };
+    return watchPortal(() => {
+      if (!document.activeElement?.closest('.reply-form'))
+        void call({ action: 'read', filter: tab.filter, page: tab.page }, undefined, true);
+    });
   }, [tab, screen, draft, call]);
 
   function enter(add: boolean) {
@@ -279,14 +403,26 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
 
   const { owner, totals, updates } = tab;
   const share = owner + '’s share';
-  const pending = updates
-    .filter((u) => u.state === 'pending' && u.id !== draft?.original)
-    .map((u) => u.entry);
+  const pending = tab.active.filter((u) => u.state === 'pending' && u.id !== draft?.original);
+  const changes = tab.active.filter((u) => u.state === 'changes').length;
+  const { filter, page, count } = tab;
+  const activity = screen === 'Activity';
+  async function navigate(target: Screen, nextFilter: ActivityFilter = 'all', nextPage = 0) {
+    if (
+      target !== 'Receipts' &&
+      (filter !== nextFilter || page !== nextPage) &&
+      !(await call({ action: 'read', filter: nextFilter, page: nextPage }))
+    )
+      return;
+    setScreen(target);
+    window.scrollTo(0, 0);
+  }
+  const visibleDrafts = activity ? (filter === 'all' && !page ? drafts : []) : drafts.slice(0, 1);
   const entry = draft && draftEntry(draft);
   const pay = draft?.kind === 'payment';
   const stale =
     draft?.original &&
-    !updates.some((u) => u.id === draft.original && editable(u.state) && u.revision === draft.revision);
+    !tab.active.some((u) => u.id === draft.original && editable(u.state) && u.revision === draft.revision);
   function change(part: Partial<Draft>) {
     if (draft) setDraft({ ...draft, ...part });
   }
@@ -304,7 +440,7 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   const save = () => {
     if (draft && store([draft, ...drafts.filter((d) => d.id !== draft.id)])) {
       close();
-      setScreen('Activity');
+      void navigate('Activity');
     }
   };
   async function submit() {
@@ -324,23 +460,12 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
       {demo && <small>Public demo · Use sample data only.</small>}
       <nav>
         {(['Balance', 'Activity', 'Receipts'] as const).map((s) => (
-          <button key={s} aria-pressed={s === screen} onClick={() => setScreen(s)}>
+          <button key={s} aria-pressed={s === screen} disabled={busy} onClick={() => navigate(s)}>
             {s}
           </button>
         ))}
       </nav>
-      {screen === 'Balance' && (
-        <>
-          <Balance totals={totals} owner={owner} label="Confirmed" />
-          {pending.length > 0 && (
-            <Balance
-              totals={project(totals, pending)}
-              owner={owner}
-              label={'Projected · ' + pending.length + ' pending'}
-            />
-          )}
-        </>
-      )}
+      {screen === 'Balance' && <BalanceOverview tab={tab} />}
       {screen === 'Receipts' ? (
         <>
           <h2>Shared receipts</h2>
@@ -362,13 +487,39 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
           <button className="solid" disabled={busy} onClick={() => open(start())}>
             ＋ Add expense or payment
           </button>
-          {drafts.map((d) => (
-            <article key={d.id}>
-              <small>Private draft · This device</small>
-              <strong>{d.kind === 'expense' ? d.name || 'Expense' : d.method + ' payment'}</strong>
+          {activity && (
+            <div className="portal-line activity-heading">
+              <h2>Activity</h2>
+              <select
+                aria-label="Filter activity"
+                disabled={busy}
+                value={filter}
+                onChange={(e) => navigate('Activity', e.target.value as ActivityFilter)}
+              >
+                {Object.entries(activityFilters).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {!activity && changes > 0 && (
+            <button className="changes-link" onClick={() => navigate('Activity', 'changes')}>
+              Changes requested ({changes}) →
+            </button>
+          )}
+          {visibleDrafts.map((d) => (
+            <article className="draft-card" key={d.id}>
               <div className="portal-line">
+                <span className="portal-state">Private draft</span>
+                <small>This device only</small>
+              </div>
+              <DraftSummary d={d} owner={owner} />
+              <div className="card-actions">
                 <button onClick={() => open(d)}>Continue</button>
                 <button
+                  className="subtle"
                   onClick={() => {
                     if (store(drafts.filter((x) => x.id !== d.id))) setUndo(d);
                   }}
@@ -378,6 +529,11 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
               </div>
             </article>
           ))}
+          {!activity && drafts.length > 1 && (
+            <button className="text" onClick={() => navigate('Activity')}>
+              All drafts ({drafts.length})
+            </button>
+          )}
           {undo && (
             <p>
               Draft deleted.{' '}
@@ -391,20 +547,46 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
               </button>
             </p>
           )}
-          <h2>{screen === 'Activity' ? 'Activity' : 'Latest updates'}</h2>
-          {!updates.length && <p>No updates yet.</p>}
+          {!activity && (
+            <div className="portal-line">
+              <h2>Latest updates</h2>
+              {count > 3 && (
+                <button className="text" onClick={() => navigate('Activity')}>
+                  All activity ({count})
+                </button>
+              )}
+            </div>
+          )}
+          {!updates.length && (!activity || !visibleDrafts.length) && (
+            <small>{filter === 'all' ? 'No updates yet.' : 'No matching updates.'}</small>
+          )}
           {updates.slice(0, screen === 'Activity' ? undefined : 3).map((u) => (
             <article key={u.id}>
-              <small>{statusLabel[u.state]}</small>
+              <span className="portal-state" data-state={u.state}>
+                {statusLabel[u.state]}
+              </span>
               <EntrySummary entry={u.entry} share={share} />
               {u.events.at(-1)?.note && (
-                <p>
-                  {owner} · {u.events.at(-1)?.note}
+                <p className="portal-note">
+                  <span>{u.state === 'pending' ? 'Your reply' : owner}</span>
+                  {u.events.at(-1)?.note}
                 </p>
+              )}
+              {u.state === 'changes' && (
+                <Reply
+                  key={u.revision}
+                  name={owner}
+                  busy={busy}
+                  send={async (note) => {
+                    if (await call({ action: 'reply', id: u.id, revision: u.revision, note })) {
+                      setScreen('Activity');
+                    }
+                  }}
+                />
               )}
               <UpdateHistory update={u} share={share} />
               {editable(u.state) && (
-                <div className="portal-line">
+                <div className="card-actions">
                   <button
                     disabled={busy}
                     onClick={() => open(drafts.find((d) => d.id === u.id) ?? start(u))}
@@ -412,6 +594,7 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
                     Edit
                   </button>
                   <button
+                    className="subtle"
                     disabled={busy}
                     onClick={async () => {
                       if (
@@ -427,8 +610,21 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
               )}
             </article>
           ))}
-          {screen === 'Balance' && updates.length > 3 && (
-            <button onClick={() => setScreen('Activity')}>All activity</button>
+          {activity && count > pageSize && (
+            <div className="portal-line">
+              <button disabled={busy || !page} onClick={() => navigate('Activity', filter, page - 1)}>
+                Newer
+              </button>
+              <small>
+                {page * pageSize + 1}–{Math.min(count, (page + 1) * pageSize)} of {count}
+              </small>
+              <button
+                disabled={busy || (page + 1) * pageSize >= count}
+                onClick={() => navigate('Activity', filter, page + 1)}
+              >
+                Older
+              </button>
+            </div>
           )}
         </>
       )}
@@ -463,8 +659,25 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
             >
               <div className="portal-line">
                 <h2>Quick entry</h2>
-                <button type="button" disabled={busy} onClick={askClose}>
-                  Close
+                <button
+                  type="button"
+                  className="entry-close"
+                  aria-label="Close"
+                  disabled={busy}
+                  onClick={askClose}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
                 </button>
               </div>
               <fieldset disabled={busy} className="portal-stack">

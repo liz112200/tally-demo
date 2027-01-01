@@ -1,7 +1,25 @@
 .portal { font-size: .94rem; color: var(--foreground); overflow-wrap: anywhere; --ink: light-dark(#20384a,#cae2ef); --on-ink: light-dark(white,#182735) }
 .portal, .portal form, .portal article, .portal-stack, .portal dialog[open] { display: grid; gap: .85rem; min-width: 0; grid-template-columns: minmax(0,1fr); align-content:start }
 .portal-launch { width: min(34rem, calc(100% - 2rem)); margin: -1rem auto 3rem; }
-.portal-admin { width: min(39rem, calc(100% - 2rem)); margin: 2rem auto 6rem }
+.portal-admin { max-width: min(68rem, calc(100% - 2rem)); margin: 1.5rem auto 6rem }
+.inbox-columns { display: grid; align-items: start; grid-template-columns: minmax(0,1fr); gap: 1.5rem }
+@media (min-width: 860px) {
+  .inbox-columns { grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: 2.25rem }
+}
+.portal-people, .inbox-empty { padding: 1rem 1.2rem; background:var(--card); border:1px solid var(--border); border-radius:12px }
+.portal-people summary { font-weight:600 }
+.portal-people a span { color:var(--muted-foreground); font-size:.85rem }
+.portal-people a:last-child { border:none; padding-bottom:0 }
+.portal-people a:hover { text-decoration:underline }
+.inbox-empty { color:var(--muted-foreground); font-size:.9rem }
+.owner-total b { font-size:1.5rem }
+.portal-admin article form { border:none; border-top:1px dashed var(--ticket-rule); border-radius:0; margin-top:.3rem; padding: .8rem 0 0; gap:.75rem }
+.review-buttons, .card-actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center }
+.review-buttons button.solid { flex:1 1 8rem }
+@media (max-width:485px) {
+  .review-buttons button.solid { flex-basis:100% }
+  .review-buttons button { flex:auto; padding-inline:.45rem }
+}
 .portal article, .portal-admin form { background: var(--card); padding: 1rem; border: 1px solid var(--border); border-radius: 12px; gap:.55rem }
 .portal h2, .portal-admin h1 { font: italic 1.55rem/1.2 Georgia,serif }
 .portal small, .portal time { color:var(--muted-foreground); display:block; font-size:.82rem }
@@ -26,5 +44,38 @@
 .portal dialog::backdrop { background:#0a192976 }
 body:has(.portal dialog[open]) { overflow:hidden }
 .portal [role=alert] { color:light-dark(#a43118,#ffb59a) }
-.updates-log li { border-left:2px solid var(--ticket-rule); margin:.75rem 0 .75rem .3rem; padding-left:.85rem; font-size:.9rem }
+.portal article { gap:.38rem }
+.portal .portal-state { font-size:.77rem; font-weight:600; color:var(--muted-foreground); width:fit-content }
+.portal [data-state=changes], .portal .changes-link { color:var(--stamp) }
+.portal [data-state=approved], .portal [data-state=linked] { color:light-dark(#226149,#a6e2c9) }
+.portal .card-actions, .portal .review-buttons { margin-top:.25rem }
+.portal :is(.card-actions,.review-buttons) button { min-height:38px; font-size:.87rem; padding:.4rem .8rem }
+.portal button.subtle, .portal button.entry-close { border:1px solid transparent; background:transparent; color:var(--muted-foreground) }
+.portal button.entry-close { width:44px; height:44px; padding:0; display:grid; place-items:center; margin-right:-.45rem; border-radius:50% }
+.portal button.entry-close:hover { box-shadow:none; background:color-mix(in srgb,var(--ink) 7%,transparent) }
+.portal article.draft-card { border-style:dashed; gap:.25rem }
+.portal .draft-card small { font-size:.8rem }
+.portal .activity-heading select { width:auto; max-width:100%; font-size:.9rem; min-height:38px; margin:0 }
+.portal .balance-overview { display:grid; gap:.32rem; border-top:1px dashed var(--ticket-rule); padding-block:.95rem .25rem }
+.portal .balance-now { font-size:1.06rem; color:var(--ink) }
+.balance-now b { font-size:clamp(1.65rem,7vw,2.16rem); letter-spacing:-.055em }
+.portal .balance-preview { margin-top:.5rem; padding:.7rem .85rem; border-radius:.55rem; background:color-mix(in srgb,var(--ink) 6%,var(--ticket)); font-size:.91rem }
+.balance-preview details { margin-bottom:.28rem; color:var(--muted-foreground) }
+.balance-preview details[open] { border-bottom:1px solid var(--border); padding-bottom:.42rem; margin-bottom:.42rem }
+.balance-preview details > div, .portal .balance-preview summary { font-size:.82rem; padding-block:.12rem }
+.balance-preview > .portal-line b { font-size:1.15rem; color:var(--ink) }
+.portal-note { font-size:.93rem; border-left:2px solid var(--ticket-rule); padding:.2rem .75rem; margin-top:.4rem; white-space:pre-wrap }
+.portal-note span { display:block; font-weight:600; font-size:.8rem; color:var(--muted-foreground) }
+.portal .reply-form { gap:.4rem; margin-bottom:.25rem }
+.reply-form button { justify-self:end; font-size:.875rem; min-height:38px }
+.portal .updates-log summary { width:fit-content; color:var(--muted-foreground); padding-block:.32rem; font-size:.83rem }
+.updates-log ol { margin:.35rem 0 .35rem .28rem; border-left:1px solid var(--ticket-rule) }
+.updates-log li { position:relative; margin-bottom:.82rem; padding-inline-start:.94rem; font-size:.84rem }
+.updates-log li::before { content:''; position:absolute; left:-.22rem; top:.34rem; background:var(--ticket-rule); width:.4rem; height:.4rem; border-radius:50% }
+.updates-log li:last-child::before { background:var(--ink) }
+.updates-log li strong { font-size:.85rem; font-weight:600; color:var(--ink) }
+.updates-log li .portal-line { gap:.1rem .6rem }
+.updates-log li p { margin-top:.12rem; font-size:.82rem; white-space:pre-wrap }
+.portal .updates-log time { font-size:.75rem }
+@media(pointer:coarse) { .portal :is(.card-actions,.review-buttons,.reply-form) button { min-height:44px } }
 @media(max-width:500px){ .portal dialog { margin:auto auto 0; border-radius:18px 18px 0 0; padding-bottom:calc(1rem + env(safe-area-inset-bottom)) } }

@@ -49,65 +49,84 @@ export default async function UpdatesPage({
         <RefreshInbox />
       </div>
       <h1>{selected?.name ?? 'Recipient updates'}</h1>
-      {selected && totals ? (
-        <>
-          <div className="portal-line">
-            {direction(net(totals), selected.name, true)}
-            <b>{money(net(totals))}</b>
-          </div>
-          {totals.credit > 0 && <p>Their credit · {money(totals.credit)}</p>}
-          {totals.prepaid > 0 && <p>Your credit · {money(totals.prepaid)}</p>}
-          {latest && base !== null ? (
-            <a href={billHref(base, latest.token)}>Open latest receipt ↗</a>
-          ) : (
-            ready && access?.enabled && <p>Share a new bill to give access.</p>
-          )}
-          <Access
-            key={access?.generation ?? selected.id}
-            person={selected.id}
-            generation={access?.generation ?? ''}
-            enabled={!!access?.enabled}
-            email={access?.email ?? ''}
-            ready={ready}
-            demo={demo}
-          />
-        </>
-      ) : (
-        <>
-          {!ready && <p>Live access is off. Set up email delivery on the receipt viewer.</p>}
-          <details open={!updates.length}>
-            <summary>Manage access</summary>
-            {people.map((p) => (
-              <Link key={p.id} className="portal-line" href={'/people/updates?person=' + p.id}>
-                {p.name} <span>Portal →</span>
-              </Link>
-            ))}
-          </details>
-        </>
-      )}
-      <h2>For review · {updates.filter((x) => x.update.state === 'pending').length}</h2>
-      {updates.map(({ update: u, name, candidates, totals }, i) => (
-        <div className="portal-stack" key={u.id}>
-          {u.state !== 'pending' && (!i || updates[i - 1].update.state === 'pending') && <h2>History</h2>}
-          <article>
-            <div className="portal-line">
-              <Link href={'/people/updates?person=' + u.personId}>{name}</Link>
-              <small>{statusLabel[u.state]}</small>
-            </div>
-            <EntrySummary entry={u.entry} share="Your share" />
-            <UpdateHistory update={u} share="Your share" />
-            {totals && (
-              <ReviewForm
-                key={u.revision + ':' + candidates.map((c) => c.value).join()}
-                u={u}
-                name={name}
-                totals={totals}
-                candidates={candidates}
+      <div className="inbox-columns">
+        <aside className="portal-stack">
+          {selected && totals ? (
+            <>
+              <div className="portal-line owner-total">
+                {direction(net(totals), selected.name, true)}
+                <b>{money(net(totals))}</b>
+              </div>
+              {totals.credit > 0 && <p>Their credit · {money(totals.credit)}</p>}
+              {totals.prepaid > 0 && <p>Your credit · {money(totals.prepaid)}</p>}
+              {latest && base !== null ? (
+                <a href={billHref(base, latest.token)}>Open latest receipt ↗</a>
+              ) : (
+                ready && access?.enabled && <p>Share a new bill to give access.</p>
+              )}
+              <Access
+                key={access?.generation ?? selected.id}
+                person={selected.id}
+                generation={access?.generation ?? ''}
+                enabled={!!access?.enabled}
+                email={access?.email ?? ''}
+                ready={ready}
+                demo={demo}
               />
-            )}
-          </article>
+            </>
+          ) : (
+            <>
+              {!ready && <p>Live access is off. Set up email delivery on the receipt viewer.</p>}
+              <details className="portal-people" open>
+                <summary>Manage access</summary>
+                {people.map((p) => (
+                  <Link key={p.id} className="portal-line" href={'/people/updates?person=' + p.id}>
+                    {p.name} <span>Portal →</span>
+                  </Link>
+                ))}
+              </details>
+            </>
+          )}
+        </aside>
+        <div className="portal-stack">
+          <h2>For review · {updates.filter((x) => x.update.state === 'pending').length}</h2>
+          {!updates.some((x) => x.update.state === 'pending') && (
+            <p className="inbox-empty">No updates to review.</p>
+          )}
+          {updates.map(({ update: u, name, candidates, totals }, i) => (
+            <div className="portal-stack" key={u.id}>
+              {u.state !== 'pending' && (!i || updates[i - 1].update.state === 'pending') && (
+                <h2>History</h2>
+              )}
+              <article>
+                <div className="portal-line">
+                  <Link href={'/people/updates?person=' + u.personId}>{name}</Link>
+                  <span className="portal-state" data-state={u.state}>
+                    {statusLabel[u.state]}
+                  </span>
+                </div>
+                <EntrySummary entry={u.entry} share="Your share" />
+                {u.events.at(-1)?.note && (
+                  <p className="portal-note">
+                    <span>{u.state === 'pending' ? name + ' replied' : 'Your note'}</span>
+                    {u.events.at(-1)?.note}
+                  </p>
+                )}
+                <UpdateHistory update={u} share="Your share" />
+                {totals && (
+                  <ReviewForm
+                    key={u.revision + ':' + candidates.map((c) => c.value).join()}
+                    u={u}
+                    name={name}
+                    totals={totals}
+                    candidates={candidates}
+                  />
+                )}
+              </article>
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </main>
   );
 }

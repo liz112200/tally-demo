@@ -1,5 +1,6 @@
 'use client';
 
+import { notifyPortal, watchPortal } from '@/lib/portal-refresh';
 import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { direction, money, project, net, type Totals, type Update } from '@/lib/portal';
@@ -7,17 +8,14 @@ import { accessAction, reviewAction } from './actions';
 
 export function RefreshInbox() {
   const router = useRouter();
-  useEffect(() => {
-    const refresh = () => {
-      if (!document.hidden && !document.activeElement?.closest('form')) router.refresh();
-    };
-    window.addEventListener('focus', refresh);
-    const timer = window.setInterval(refresh, 60000);
-    return () => {
-      window.removeEventListener('focus', refresh);
-      clearInterval(timer);
-    };
-  }, [router]);
+  useEffect(
+    () =>
+      watchPortal(() => {
+        // Keep in-progress review forms in place while the owner types.
+        if (!document.activeElement?.matches('form textarea,form input,form select')) router.refresh();
+      }),
+    [router],
+  );
   return (
     <button className="text" onClick={() => router.refresh()}>
       Refresh
@@ -91,7 +89,11 @@ export function ReviewForm({
   totals: Totals;
   candidates: { value: string; kind: string; label: string }[];
 }) {
-  const [error, action, busy] = useActionState(reviewAction, '');
+  const [error, action, busy] = useActionState(async (previous: string, data: FormData) => {
+    const result = await reviewAction(previous, data);
+    if (!result) notifyPortal();
+    return result;
+  }, '');
   const [match, setMatch] = useState(candidates.length ? '' : 'auto');
   const linked = match.startsWith('share:') || match.startsWith('settlement:');
   const after = project(totals, [u.entry]);
@@ -144,10 +146,10 @@ export function ReviewForm({
         Note to {name}
         <textarea name="note" maxLength={300} rows={2} placeholder="Optional for approval" />
       </label>
-      <button className="solid" disabled={busy || !match} name="decision" value="approve">
-        {linked ? 'Match and approve' : 'Approve'}
-      </button>
-      <div className="portal-line">
+      <div className="review-buttons">
+        <button className="solid" disabled={busy || !match} name="decision" value="approve">
+          {linked ? 'Match and approve' : 'Approve'}
+        </button>
         <button disabled={busy} name="decision" value="changes">
           Request changes
         </button>

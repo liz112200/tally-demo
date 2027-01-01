@@ -1,7 +1,10 @@
 import 'server-only';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { receiptDescription } from '../lib/bill-display';
 import postgres from 'postgres';
 import {
+  activityFilters,
+  pageSize,
   editable,
   readEntry,
   type Command,
@@ -57,7 +60,7 @@ async function sendEmail(email: string, code: string) {
 }
 
 type Tx = postgres.TransactionSql;
-async function readTab(tx: Tx, person: string, scope: string): Promise<Tab> {
+async function readTab(tx: Tx, person: string, scope: string, command: Command): Promise<Tab> {
   const [row] = await tx`select * from portal_totals(${person}::uuid)`;
   const totals = {
     incoming: Number(row.incoming),
@@ -67,11 +70,39 @@ async function readTab(tx: Tx, person: string, scope: string): Promise<Tab> {
   };
   const bills = await tx`select name,owner_name,token,created_at,net from portal_receipts
     where person_id=${person} order by created_at desc,id desc`;
+  // Project every pending update even when its full history is on another page.
+  const active = await tx<
+    Tab['active']
+  >`select id,state,revision,entry->>'kind' as kind,(entry->>'amount')::int as amount
+    from contributions where person_id=${person} and state in ('pending','changes')`;
+  const requested = command.action === 'read' ? command : undefined;
+  const filter =
+    requested?.filter &&
+    typeof requested.filter === 'string' &&
+    Object.hasOwn(activityFilters, requested.filter)
+      ? requested.filter
+      : 'all';
+  const where =
+    filter === 'all'
+      ? tx`true`
+      : filter === 'approved'
+        ? tx`state in ('approved','linked')`
+        : tx`state=${filter}`;
+  const [{ count }] = await tx<{ count: number }[]>`select count(*)::int as count from contributions
+    where person_id=${person} and ${where}`;
+  const requestedPage = requested?.page ?? 0;
+  const page = Number.isSafeInteger(requestedPage)
+    ? Math.max(0, Math.min(requestedPage, Math.ceil(count / pageSize) - 1))
+    : 0;
   const updates = await tx<Update[]>`select id,entry,state,events,revision from contributions
-    where person_id=${person} order by updated_at desc,id`;
+    where person_id=${person} and ${where} order by updated_at desc,id limit ${pageSize} offset ${page * pageSize}`;
   const visible = (state: string) => (state === 'linked' ? 'approved' : state);
   return {
     scope,
+    active,
+    count,
+    filter,
+    page,
     totals,
     name: bills[0].name,
     owner: bills[0].owner_name,
@@ -94,7 +125,11 @@ async function update(tx: Tx, person: string, bill: string, command: Extract<Com
     return stale;
   const [before] = await tx<Update[]>`select id,revision,entry,state,events from contributions
     where person_id=${person} and id=${id} for update`;
-  const entry = command.action === 'withdraw' ? before?.entry : readEntry(command.entry);
+  const reply = command.action === 'reply';
+  if (reply && before?.state !== 'changes') return stale;
+  if (reply && (typeof command.note !== 'string' || !command.note.trim() || command.note.length > 300))
+    return { error: 'Enter a reply of up to 300 characters.' };
+  const entry = command.action === 'submit' ? readEntry(command.entry) : before?.entry;
   if (!entry) return { error: 'Check the date, description and amounts.' };
   if (before && revision === 0 && command.action === 'submit') return; // retry of the same create request
   if (
@@ -107,7 +142,7 @@ async function update(tx: Tx, person: string, bill: string, command: Extract<Com
   const event: EntryEvent = {
     at: new Date().toISOString(),
     state,
-    ...(state === 'pending' ? { entry } : {}),
+    ...(reply ? { note: receiptDescription(command.note.trim()) } : state === 'pending' ? { entry } : {}),
   };
   if (before) {
     await tx`update contributions set entry=${tx.json(entry)}::jsonb, revision=revision+1,
@@ -191,11 +226,11 @@ export async function runPortal(
         await tx`insert into recipient_sessions(hash,person_id,expires_at) values (${hash(value)},${person},now()+interval '30 days')`;
         sessionCookie = { name, value };
       }
-      if (command.action === 'submit' || command.action === 'withdraw') {
+      if (command.action === 'submit' || command.action === 'withdraw' || command.action === 'reply') {
         const problem = await update(tx, person, p.id, command);
         if (problem) return problem;
       }
-      return { tab: await readTab(tx, person, p.generation) };
+      return { tab: await readTab(tx, person, p.generation, command) };
     });
     if (delivery) await sendEmail(delivery.email, delivery.code);
     if (sessionCookie)

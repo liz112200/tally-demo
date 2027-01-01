@@ -42,6 +42,46 @@ const payment: Entry = {
   note: '',
 };
 
+it('keeps replies separate from the report and pages history without losing pending amounts', async () => {
+  const { id, act } = await sample('Portal paging');
+  const code = (await act({ action: 'request' })).demoCode!;
+  await act({ action: 'verify', code });
+  const report = { action: 'submit', id: randomUUID(), revision: 0, entry: expense } as const;
+  await act(report);
+  const reply = { action: 'reply', id: report.id, revision: 2, note: 'Tip included' } as const;
+  expect((await act({ ...reply, revision: 1 })).error).toBeTruthy();
+  expect(
+    await decide({
+      id: report.id,
+      person: id,
+      revision: 1,
+      decision: 'changes',
+      note: 'Tip?',
+      received: false,
+      match: 'auto',
+      balance: '',
+    }),
+  ).toBe('');
+  expect((await act({ ...reply, note: ' ' })).error).toBeTruthy();
+  expect((await act({ ...reply, revision: 1 })).error).toBeTruthy();
+  const updated = (await act(reply)).tab!.updates[0];
+  expect(updated.entry).toEqual(expense);
+  expect(updated.events[2]).toMatchObject({ note: 'Tip included', state: 'pending' });
+  expect(updated.revision).toBe(3);
+  expect((await act(reply)).error).toBeTruthy();
+  expect(net(await getTotals(id))).toBe(0);
+  for (let n = 0; n < 10; n++) await act({ ...report, id: randomUUID() });
+  const page = (await act({ action: 'read' })).tab!;
+  expect(page.count).toBe(11);
+  expect(page.updates).toHaveLength(10);
+  const next = (await act({ action: 'read', page: 1 })).tab!;
+  expect(next.updates[0].id).toBe(report.id);
+  expect(next.active).toHaveLength(11);
+  const filtered = (await act({ action: 'read', filter: 'approved' })).tab!;
+  expect(filtered.count).toBe(0);
+  expect(net(project(filtered.totals, filtered.active))).toBe(-440000);
+});
+
 it('isolates reports, keeps the receipt frozen and posts an approval exactly once', async () => {
   const { id, token, act, requestId } = await sample('Guest A');
   const acc = await account();
