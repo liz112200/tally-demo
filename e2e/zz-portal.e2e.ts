@@ -27,7 +27,9 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await sheet.getByPlaceholder('Dinner').fill('Cafe test');
   await sheet.getByLabel('Total paid').fill('100');
   await button('Other').click();
+  await expect(sheet.getByLabel('Share amount')).toBeVisible();
   await sheet.getByLabel('Share amount').fill('40');
+  await expect(sheet.getByPlaceholder('Dinner')).toHaveValue('Cafe test');
   await expect(sheet.getByText('$40.00', { exact: true })).toBeVisible();
   expect(await sheet.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
   await button('Close').click();

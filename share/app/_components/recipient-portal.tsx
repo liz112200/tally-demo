@@ -231,6 +231,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   const dialog = useRef<HTMLDialogElement>(null);
   const inflight = useRef<'background' | 'action' | null>(null);
   const version = useRef(0);
+  // Focus and broadcast events may fire before React removes the verification watcher.
+  const verified = useRef(false);
   function open(d: Draft) {
     setInitial(d);
     setDraft(d);
@@ -256,6 +258,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   }, [screen]);
   const call = useCallback(
     async (command: Command, add?: boolean, background = false) => {
+      if (verified.current && (command.action === 'approvalStatus' || command.action === 'requestStatus'))
+        return false;
       if (inflight.current && (background || inflight.current === 'action')) return false;
       const request = ++version.current;
       inflight.current = background ? 'background' : 'action';
@@ -266,11 +270,10 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
       try {
         const r = await action(token, command);
         if (request !== version.current) return false;
+        if (r.tab || r.locked) verified.current = !!r.tab;
         if (
           r.tab &&
-          ['submit', 'withdraw', 'reply', 'verify', 'google', 'demoSignIn', 'approvalStatus'].includes(
-            command.action,
-          )
+          ['submit', 'withdraw', 'reply', 'verify', 'google', 'demoSignIn'].includes(command.action)
         )
           notifyPortal();
         if (r.locked) {
