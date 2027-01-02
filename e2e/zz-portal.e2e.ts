@@ -95,7 +95,7 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await page.bringToFront();
   await page.getByLabel('6-digit code').fill('000000');
   await button('Verify').click();
-  await expect(page.getByRole('alert')).toContainText('Incorrect');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Incorrect');
   await page.getByLabel('6-digit code').fill(code);
   await button('Verify').click();
   await expect(button('Sign out')).toBeVisible();
