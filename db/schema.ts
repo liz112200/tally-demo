@@ -1027,6 +1027,7 @@ export const recipientPortals = pgTable('recipient_portals', {
   enabled: boolean('enabled').notNull().default(false),
   email: text('email'),
   generation: uuid('generation').notNull().defaultRandom(),
+  googleApproval: boolean('google_approval').notNull().default(true),
   googleSubject: text('google_subject'),
   requestHash: text('request_hash'),
   codeHash: text('code_hash'),
@@ -1037,6 +1038,18 @@ export const recipientPortals = pgTable('recipient_portals', {
   sends: integer('sends').notNull().default(0),
   windowAt: timestamp('window_at', { withTimezone: true }),
 });
+
+// Only the requesting browser has the secret corresponding to this hash.
+export const googleRequests = pgTable('portal_google_requests', {
+  hash: text('hash').primaryKey(),
+  personId: uuid('person_id').notNull().references(() => recipientPortals.personId, { onDelete: 'cascade' }),
+  generation: uuid('generation').notNull(),
+  billId: uuid('bill_id').notNull().references(() => shareLinks.id, { onDelete: 'cascade' }),
+  email: text('email').notNull(),
+  subject: text('subject').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (table) => [index('portal_google_by_person').on(table.personId, table.expiresAt)]);
 
 export const recipientSessions = pgTable('recipient_sessions', {
   hash: text('hash').primaryKey(),

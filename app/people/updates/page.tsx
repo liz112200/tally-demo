@@ -67,7 +67,10 @@ export default async function UpdatesPage({
                 ready && access?.enabled && <p>Share a new bill to give access.</p>
               )}
               <Access
-                key={access?.generation ?? selected.id}
+                key={(access?.generation ?? selected.id) + (access?.email ?? '')}
+                mode={
+                  !access?.enabled || access.googleApproval ? 'approval' : access.email ? 'email' : 'manual'
+                }
                 person={selected.id}
                 generation={access?.generation ?? ''}
                 enabled={!!access?.enabled}

@@ -1,6 +1,6 @@
-import { accessRequests, decideAccess } from './portal-access';
+import { accessRequests, decideGoogleAccess, decideAccess } from './portal-access';
 import { db } from './index';
-import { recipientPortals } from './schema';
+import { recipientPortals, googleRequests } from './schema';
 import { eq } from 'drizzle-orm';
 import { SignJWT, generateKeyPair } from 'jose';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +10,7 @@ import { insertShareLink, getShareLinkByToken, revokeSharedBill } from './querie
 import { account, person, owner, ptxn, row, split, sync } from './test/fixtures';
 import { cookieStore } from './test/request';
 import { runPortal, hasPortal } from '@/share/portal-server';
-import { net, project, type Command, type Entry } from '@/lib/portal';
+import { demoAccount, type PortalMode, net, project, type Command, type Entry } from '@/lib/portal';
 
 // Use a local issuer for these fixtures. Keep JOSE's signature and claim checks.
 const signing = vi.hoisted(() => ({ publicKey: undefined as CryptoKey | undefined }));
@@ -20,7 +20,7 @@ vi.mock('jose', async (importOriginal) => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 
-async function sample(name: string) {
+async function sample(name: string, mode: PortalMode = 'email') {
   await owner();
   const id = await person(name);
   const requestId = randomUUID();
@@ -32,7 +32,7 @@ async function sample(name: string) {
     owing: [],
   });
   expect(await hasPortal(token, true)).toBe(false);
-  expect(await configurePortal(id, true, null, '')).toBe(true);
+  expect(await configurePortal(id, true, mode === 'email' ? demoAccount : null, '', mode)).toBe(true);
   const act = (cmd: Command) => runPortal(token, cmd, cookieStore, true);
   return { id, token, act, requestId };
 }
@@ -219,11 +219,60 @@ it('requires a configured viewer, a valid Google token and the linked account, a
     const fresh = (await live({ action: 'read' })).google!.nonce;
     expect((await signIn(fresh, { sub: 'replacement' })).tab).toBeUndefined();
     expect((await signIn(fresh)).tab).toBeTruthy();
-    expect(await configurePortal(id, false, null, session.scope)).toBe(true);
+    expect(await configurePortal(id, true, null, session.scope)).toBe(true);
+    const challenge = async () => (await live({ action: 'read' })).google!.nonce;
+    const first = await challenge();
+    expect((await signIn(first, { email_verified: false })).error).toBeTruthy();
+    expect(await accessRequests(id)).toHaveLength(0);
+    expect(await signIn(first)).toEqual({ approval: 'waiting' });
+    expect((await live({ action: 'read' })).tab).toBeUndefined();
+    const [pending] = await accessRequests(id);
+    expect(pending.googleEmail).toBe('guest@gmail.com');
+    expect((await decideAccess(id, pending.request, true)).error).toBeTruthy();
+    expect((await decideGoogleAccess(randomUUID(), pending.request, true)).error).toBeTruthy();
+    expect((await decideGoogleAccess(id, pending.request, false)).closed).toBe(true);
+    const denied = await live({ action: 'approvalStatus' });
+    expect(denied.approval).toBe('closed');
+    expect(await signIn(denied.google!.nonce)).toEqual({ approval: 'waiting' });
+    const [next] = await accessRequests(id);
+    expect((await decideGoogleAccess(id, pending.request, true)).error).toBeTruthy();
+    expect((await decideGoogleAccess(id, next.request, true)).closed).toBe(true);
+    expect((await decideGoogleAccess(id, next.request, true)).error).toBeTruthy();
+    expect(await accessRequests(id)).toHaveLength(0);
+    const status = { action: 'approvalStatus' } as const;
+    expect(
+      (await runPortal(token, status, { get: () => undefined, set: () => {} }, false)).tab,
+    ).toBeUndefined();
+    const approved = (await live(status)).tab!;
+    expect(approved.name).toBe('Guest C');
+    await live({ action: 'logout' });
+    expect((await live(status)).tab).toBeUndefined();
+    const again = await challenge();
+    expect((await signIn(again, { sub: 'replacement' })).tab).toBeUndefined();
+    expect((await signIn(again)).tab).toBeTruthy();
+    expect(await configurePortal(id, false, null, approved.scope)).toBe(true);
     expect((await live({ action: 'read' })).locked).toBe(true);
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it('expires approval requests and invalidates them on revocation', async () => {
+  const { id, act } = await sample('Waiting', 'approval');
+  expect(await act({ action: 'demoSignIn' })).toEqual({ approval: 'waiting' });
+  const [pending] = await accessRequests(id);
+  await db
+    .update(googleRequests)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(googleRequests.personId, id));
+  expect((await decideGoogleAccess(id, pending.request, true)).error).toBeTruthy();
+  expect((await act({ action: 'approvalStatus' })).approval).toBe('closed');
+  expect(await act({ action: 'demoSignIn' })).toEqual({ approval: 'waiting' });
+  const [next] = await accessRequests(id);
+  const [p] = await db.select().from(recipientPortals).where(eq(recipientPortals.personId, id));
+  expect(await configurePortal(id, false, null, p.generation)).toBe(true);
+  expect((await decideGoogleAccess(id, next.request, true)).error).toBeTruthy();
+  expect((await act({ action: 'approvalStatus' })).tab).toBeUndefined();
 });
 
 it('binds a single-use code to one browser and rejects stale decisions, expiry, denial and repeated guesses', async () => {
@@ -261,7 +310,8 @@ it('binds a single-use code to one browser and rejects stale decisions, expiry, 
 });
 
 it('throttles live manual requests and supports people without Google accounts', async () => {
-  const { id, token } = await sample('No Google');
+  const { id, token } = await sample('No Google', 'manual');
+  expect((await runPortal(token, { action: 'demoSignIn' }, cookieStore, true)).tab).toBeUndefined();
   vi.stubEnv('PORTAL_GOOGLE_CLIENT_ID', clientId);
   vi.stubEnv('VERCEL_ENV', 'production');
   try {

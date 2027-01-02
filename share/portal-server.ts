@@ -6,6 +6,7 @@ import { googleClientId, googleIdentity } from './google-identity';
 import { codeVerifier } from '../lib/portal-code';
 import {
   activityFilters,
+  demoAccount,
   pageSize,
   editable,
   readEntry,
@@ -170,7 +171,7 @@ export async function runPortal(
   try {
     const result: PortalResult = await sql.begin(async (tx) => {
       const [p] =
-        await tx`select p.person_id,p.email,p.generation,p.google_subject,p.request_hash,p.code_hash,p.code_bill,
+        await tx`select p.person_id,p.email,p.generation,p.google_approval,p.google_subject,p.request_hash,p.code_hash,p.code_bill,
         p.attempts,p.code_expires>now() as fresh,b.id,
         p.sent_at>now()-interval '45 seconds' as recent,
         exists(select 1 from portal_receipts where id=p.code_bill and person_id=p.person_id) as active_bill,
@@ -183,6 +184,7 @@ export async function runPortal(
       const name = (secure ? '__Host-' : '') + 'tally_tab_' + p.generation;
       const secret = jar.get(name)?.value;
       const challengeName = name + '_google';
+      const approvalName = name + '_approval';
       const requestName = name + '_manual';
       const browserKey = jar.get(requestName)?.value;
       const pending = p.fresh && p.active_bill && p.request_hash;
@@ -199,9 +201,24 @@ export async function runPortal(
         return { locked: true };
       }
       if (!session) {
-        if (command.action === 'read') {
-          const result: PortalResult = { locked: true };
-          if (clientId && !demo && p.email) {
+        const key = p.google_approval && jar.get(approvalName)?.value;
+        const [proof] = key
+          ? await tx`select subject,email from portal_google_requests
+          where hash=${hash(key)} and person_id=${person} and generation=${p.generation}
+          and bill_id=${p.id} and expires_at>now()`
+          : [];
+        const checking = command.action === 'approvalStatus' || command.action === 'read';
+        const redeem = checking && proof && p.google_subject === proof.subject && p.email === proof.email;
+        if (checking && !redeem) {
+          const waiting = proof && !p.google_subject;
+          if (command.action === 'approvalStatus' && waiting)
+            return { approval: 'waiting', manual: ownRequest ? (p.code_hash ? 'issued' : 'waiting') : undefined };
+          const result: PortalResult = {
+            locked: true,
+            mode: p.google_approval && !p.google_subject ? 'approval' : p.email ? 'email' : 'manual',
+            approval: waiting ? 'waiting' : command.action === 'approvalStatus' ? 'closed' : undefined,
+          };
+          if (clientId && !demo && (p.email || p.google_approval) && !waiting) {
             const secret = randomBytes(32).toString('base64url');
             cookie(challengeName, secret, 600);
             result.google = { clientId, nonce: hash(secret + ':' + p.generation + ':' + p.id) };
@@ -222,18 +239,36 @@ export async function runPortal(
           cookie(requestName, key, 1200);
           return { manual: 'waiting' };
         }
-        if (command.action === 'google' && identity) {
+        if (!redeem && (command.action === 'google' || (demo && command.action === 'demoSignIn'))) {
+          const account = demo ? { email: demoAccount, sub: 'demo-guest' } : identity;
           const challenge = jar.get(challengeName)?.value;
           if (
-            !challenge ||
-            identity.nonce !== hash(challenge + ':' + p.generation + ':' + p.id) ||
+            !account ||
+            (!demo && (!challenge || identity?.nonce !== hash(challenge + ':' + p.generation + ':' + p.id)))
+          )
+            return mismatch;
+          if (p.google_approval && !p.google_subject) {
+            if (proof?.subject === account.sub) return { approval: 'waiting' };
+            await tx`delete from portal_google_requests where person_id=${person} and expires_at<=now()`;
+            const requests = await tx`select subject from portal_google_requests where person_id=${person}`;
+            if (requests.some((r) => r.subject === account.sub))
+              return { error: 'Already requested. Sign in here after approval.' };
+            if (requests.length >= 5) return { error: 'Too many requests. Try again later or use a code.' };
+            const proofKey = randomBytes(32).toString('base64url');
+            await tx`insert into portal_google_requests(hash,person_id,generation,bill_id,email,subject,expires_at)
+              values(${hash(proofKey)},${person},${p.generation},${p.id},${account.email},${account.sub},now()+interval '15 minutes')`;
+            cookie(approvalName, proofKey, 900);
+            cookie(challengeName, '', 0);
+            return { approval: 'waiting' };
+          }
+          if (
             !p.email ||
-            p.email.toLowerCase() !== identity.email ||
-            (p.google_subject && identity.sub !== p.google_subject)
+            p.email.toLowerCase() !== account.email ||
+            (p.google_subject && account.sub !== p.google_subject)
           )
             return mismatch;
           if (!p.google_subject)
-            await tx`update recipient_portals set google_subject=${identity.sub} where person_id=${person}`;
+            await tx`update recipient_portals set google_subject=${account.sub} where person_id=${person}`;
         } else if (command.action === 'verify') {
           if (!ownRequest || p.attempts >= 5)
             return { error: 'Request a new code from this browser.', manual: 'closed' };
@@ -253,7 +288,11 @@ export async function runPortal(
             await tx`update recipient_portals set attempts=attempts+1 where person_id=${person}`;
             return { error: 'Incorrect code. Try again.' };
           }
-        } else if (!(demo && command.action === 'demoSignIn')) return { locked: true };
+        } else if (!redeem) return { locked: true };
+        if (proof) {
+          await tx`delete from portal_google_requests where hash=${hash(key)} and person_id=${person}`;
+          cookie(approvalName, '', 0);
+        }
         await tx`update recipient_portals set request_hash=null,code_hash=null,code_bill=null,code_expires=null where person_id=${person}`;
         cookie(requestName, '', 0);
         cookie(challengeName, '', 0);

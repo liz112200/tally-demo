@@ -7,6 +7,7 @@ import { paperStyle } from '../../../lib/bill-design';
 import type { BillSnapshot } from '../../../lib/bill-snapshot';
 import {
   activityFilters,
+  demoAccount,
   pageSize,
   type ActivityFilter,
   direction,
@@ -215,6 +216,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   const [screen, setScreen] = useState<Screen>('Receipt');
   const [tab, setTab] = useState<Tab>();
   const [intent, setIntent] = useState(false);
+  const [approval, setApproval] = useState<PortalResult['approval']>();
+  const [mode, setMode] = useState<PortalResult['mode']>();
   const [manual, setManual] = useState<PortalResult['manual']>();
   const [google, setGoogle] = useState<PortalResult['google']>();
   const [code, setCode] = useState('');
@@ -263,7 +266,12 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
       try {
         const r = await action(token, command);
         if (request !== version.current) return false;
-        if (r.tab && ['submit', 'withdraw', 'reply', 'verify', 'google', 'demoSignIn'].includes(command.action))
+        if (
+          r.tab &&
+          ['submit', 'withdraw', 'reply', 'verify', 'google', 'demoSignIn', 'approvalStatus'].includes(
+            command.action,
+          )
+        )
           notifyPortal();
         if (r.locked) {
           setTab(undefined);
@@ -271,9 +279,16 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
           setUndo(undefined);
           close();
           setScreen(command.action === 'logout' || r.error ? 'Receipt' : 'Verify');
+          setApproval(r.approval);
+          setMode(r.mode);
           setManual(r.manual);
           setGoogle(r.google);
           setCode('');
+        }
+        if (r.approval) {
+          setApproval(r.approval);
+          if (r.approval === 'closed') setError('Request expired or declined. Try again or use a code.');
+          else if (command.action === 'google' || command.action === 'demoSignIn') notifyPortal();
         }
         if (r.manual) {
           setManual(r.manual);
@@ -289,6 +304,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
         }
         if (r.tab) {
           setTab(r.tab);
+          setApproval(undefined);
+          if (add !== undefined) setError('');
           setCode('');
           setManual(undefined);
           setGoogle(undefined);
@@ -318,9 +335,12 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   }, [tab, screen, draft, call]);
 
   useEffect(() => {
-    if (screen !== 'Verify' || !manual || manual === 'closed') return;
+    if (screen !== 'Verify') return;
+    if (approval === 'waiting')
+      return watchPortal(() => void call({ action: 'approvalStatus' }, intent, true));
+    if (!manual || manual === 'closed') return;
     return watchPortal(() => void call({ action: 'requestStatus' }, intent, true));
-  }, [manual, screen, call, intent]);
+  }, [approval, manual, screen, call, intent]);
 
   function enter(add: boolean) {
     setIntent(add);
@@ -366,25 +386,47 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
       <main className="shared-check bill-paper portal" data-paper={paper} style={paperStyle(settings)}>
         {header}
         <h1>Private portal</h1>
-        {demo ? (
+        {approval === 'waiting' ? (
           <>
-            <small>Demo · No Google account needed.</small>
+            <p role="status">Waiting for approval</p>
+            <small>This page opens automatically when approved. Requests expire after 15 minutes.</small>
+            {demo && <small>In another tab, open People → Recipient updates → Approve access.</small>}
             <button
               className="solid"
               disabled={busy}
-              onClick={() => call({ action: 'demoSignIn' }, intent)}
+              onClick={() => call({ action: 'approvalStatus' }, intent)}
             >
-              Continue with Google (demo)
+              Check status
             </button>
           </>
         ) : (
-          google && (
+          mode !== 'manual' &&
+          (demo || google) && (
             <>
-              <p>Use the Google account you shared with the sender.</p>
-              <GoogleSignIn
-                {...google}
-                signIn={(credential) => void call({ action: 'google', credential }, intent)}
-              />
+              <p>
+                {mode === 'approval'
+                  ? 'Request access with Google. The sender will see your email for approval.'
+                  : 'Use the Google account linked to this bill.'}
+              </p>
+              {demo ? (
+                <>
+                  <small>Demo · Sample account {demoAccount}</small>
+                  <button
+                    className="solid"
+                    disabled={busy}
+                    onClick={() => call({ action: 'demoSignIn' }, intent)}
+                  >
+                    Continue with Google (demo)
+                  </button>
+                </>
+              ) : (
+                google && (
+                  <GoogleSignIn
+                    {...google}
+                    signIn={(credential) => void call({ action: 'google', credential }, intent)}
+                  />
+                )
+              )}
             </>
           )
         )}
@@ -421,9 +463,9 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
           </form>
         ) : (
           <>
-            {!google && !demo && <p>Ask the sender for a one-time code.</p>}
+            {mode === 'manual' && <p>Ask the sender for a one-time code.</p>}
             <button
-              className={google || demo ? '' : 'solid'}
+              className={mode !== 'manual' ? '' : 'solid'}
               disabled={busy}
               onClick={() => call({ action: 'request' }, intent)}
             >

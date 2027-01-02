@@ -146,10 +146,12 @@ export const statusLabel: Record<string, string> = {
   approved: 'Approved',
   linked: 'Matched',
 };
+export type PortalMode = 'approval' | 'email' | 'manual';
+export const demoAccount = 'guest@example.test';
 export type Command =
   | { action: 'read'; filter?: ActivityFilter; page?: number }
   | { action: 'reply'; id: string; revision: number; note: string }
-  | { action: 'logout' | 'request' | 'requestStatus' | 'demoSignIn' }
+  | { action: 'logout' | 'request' | 'requestStatus' | 'demoSignIn' | 'approvalStatus' }
   | { action: 'google'; credential: string }
   | { action: 'verify'; code: string }
   | { action: 'submit'; id: string; revision: number; entry: Entry }
@@ -159,6 +161,8 @@ export type PortalResult = {
   error?: string;
   locked?: boolean;
   google?: { clientId: string; nonce: string };
+  approval?: 'waiting' | 'closed';
+  mode?: PortalMode;
   manual?: 'waiting' | 'issued' | 'closed';
 };
 export type PortalAction = (token: string, command: Command) => Promise<PortalResult>;

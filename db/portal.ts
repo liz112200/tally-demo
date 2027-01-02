@@ -1,16 +1,25 @@
 import 'server-only';
 import { sql, eq, and, isNull, desc } from 'drizzle-orm';
 import { db } from './index';
-import { contributions, persons, recipientPortals, recipientSessions } from './schema';
+import { contributions, persons, recipientPortals, recipientSessions, googleRequests } from './schema';
 import { recordExternalShare, recordIncomingOrOutgoing, type Tx } from './queries';
 import { receiptDescription } from '@/lib/bill-display';
-import { readEntry, type Entry, type EntryEvent } from '@/lib/portal';
+import { readEntry, type Entry, type EntryEvent, type PortalMode } from '@/lib/portal';
 
 export const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export async function portalCounts() {
-  return db.execute<{ id: string; n: number }>(sql`select c.person_id as id,count(*)::int as n
-    from contributions c join persons p on p.id=c.person_id
-    where c.state='pending' and p.deleted_at is null group by c.person_id`);
+  return db.execute<{ id: string; n: number }>(sql`
+    select id,count(*)::int as n from (
+      select c.person_id as id from contributions c join persons p on p.id=c.person_id
+      where c.state='pending' and p.deleted_at is null
+      union all
+      select r.person_id from portal_google_requests r join portal_receipts b on b.id=r.bill_id and b.person_id=r.person_id
+      join recipient_portals p on p.person_id=r.person_id and p.generation=r.generation
+      where r.expires_at>now() and p.google_approval and p.google_subject is null
+      union all
+      select p.person_id from recipient_portals p join portal_receipts b on b.id=p.code_bill and b.person_id=p.person_id
+      where p.request_hash is not null and p.code_expires>now()
+    ) requests group by id`);
 }
 
 export async function getTotals(id: string, tx: Tx | typeof db = db) {
@@ -28,6 +37,7 @@ export async function configurePortal(
   enabled: boolean,
   email: string | null,
   expected: string,
+  mode: PortalMode = email ? 'email' : 'approval',
 ) {
   return db.transaction(async (tx) => {
     const [person] = await tx.execute(
@@ -40,16 +50,28 @@ export async function configurePortal(
       .where(eq(recipientPortals.personId, id))
       .for('update');
     if ((old?.generation ?? '') !== expected) return false;
+    const googleApproval = mode === 'approval';
+    const address =
+      !enabled || mode === 'manual'
+        ? null
+        : googleApproval
+          ? old?.googleApproval && old.googleSubject
+            ? old.email
+            : null
+          : email;
+    if (enabled && mode === 'email' && !address) return false;
+    await tx.delete(googleRequests).where(eq(googleRequests.personId, id));
     await tx
       .insert(recipientPortals)
-      .values({ personId: id, enabled, email })
+      .values({ personId: id, enabled, email: address, googleApproval })
       .onConflictDoUpdate({
         target: recipientPortals.personId,
         set: {
           enabled,
-          email,
+          email: address,
+          googleApproval,
           generation: sql`gen_random_uuid()`,
-          googleSubject: old?.email === email && enabled ? old.googleSubject : null,
+          googleSubject: address && old?.email === address ? old.googleSubject : null,
           requestHash: null,
           codeHash: null,
           attempts: 0,

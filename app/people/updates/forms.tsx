@@ -3,7 +3,16 @@
 import { notifyPortal, watchPortal } from '@/lib/portal-refresh';
 import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { direction, money, project, net, type Totals, type Update } from '@/lib/portal';
+import {
+  demoAccount,
+  type PortalMode,
+  direction,
+  money,
+  project,
+  net,
+  type Totals,
+  type Update,
+} from '@/lib/portal';
 import type { AccessRequest, AccessDecision } from '@/db/portal-access';
 import { accessAction, accessRequestAction, reviewAction } from './actions';
 
@@ -28,6 +37,7 @@ export function Access({
   person,
   generation,
   email,
+  mode,
   enabled,
   demo,
   ready,
@@ -35,10 +45,12 @@ export function Access({
   person: string;
   generation: string;
   email: string;
+  mode: PortalMode;
   enabled: boolean;
   demo: boolean;
   ready: boolean;
 }) {
+  const [method, setMethod] = useState(mode);
   const [error, action, busy] = useActionState(accessAction, '');
   return (
     <form action={action}>
@@ -52,15 +64,32 @@ export function Access({
         <p>Set up Google Sign-In on the receipt viewer to enable access.</p>
       ) : (
         <>
-          {demo ? (
-            <small>Demo · Simulated Google sign-in and manual codes.</small>
-          ) : (
-            <label>
-              Google account email
-              <input name="email" type="email" defaultValue={email} autoComplete="off" />
-              <small>Gmail or Google Workspace. Leave blank for manual codes only.</small>
-            </label>
-          )}
+          <label>
+            Sign-in method
+            <select name="method" value={method} onChange={(e) => setMethod(e.target.value as PortalMode)}>
+              <option value="approval">Approve Google account</option>
+              <option value="email">Enter email in advance</option>
+              <option value="manual">Manual codes only</option>
+            </select>
+          </label>
+          {demo && <small>Demo · Simulated sign-in and codes.</small>}
+          {method === 'approval' &&
+            (mode === 'approval' && email ? (
+              <small>Linked to {email}. Revoke access to unlink.</small>
+            ) : (
+              <small>Approve their Google account here the first time they sign in.</small>
+            ))}
+          {method === 'email' &&
+            (demo ? (
+              <small>Sample account · {demoAccount}</small>
+            ) : (
+              <label>
+                Google account email
+                <input name="email" type="email" required defaultValue={email} autoComplete="off" />
+                <small>Gmail or Google Workspace</small>
+              </label>
+            ))}
+          {method !== 'manual' && <small>One-time codes are available as a backup.</small>}
           <label>
             <input type="checkbox" name="consent" required /> Share the live balance including unbilled
             items, credits, update history and all active receipts linked to this person.
@@ -112,6 +141,38 @@ export function AccessCard({ item, demo }: { item: AccessRequest; demo: boolean 
     }
   }
   if (state.closed) return null;
+  if (item.googleEmail)
+    return (
+      <article className="access-request">
+        <div className="portal-line">
+          <strong>{item.name}</strong>
+          <small>Google Sign-In</small>
+        </div>
+        <p style={{ overflowWrap: 'anywhere' }}>
+          <strong>{item.googleEmail}</strong>
+        </p>
+        <p>
+          {demo
+            ? 'Sample request. Approve to open the portal in the receipt tab.'
+            : 'Anyone with the receipt can request access. Confirm this email with ' +
+              item.name +
+              ' before approving.'}
+        </p>
+        <form action={action}>
+          <input type="hidden" name="person" value={item.person} />
+          <input type="hidden" name="request" value={item.request} />
+          <div className="portal-line">
+            <button className="solid" name="mode" value="approveGoogle" disabled={busy}>
+              Approve access
+            </button>
+            <button name="mode" value="denyGoogle" disabled={busy}>
+              Deny
+            </button>
+          </div>
+          {state.error && <p role="alert">{state.error}</p>}
+        </form>
+      </article>
+    );
   return (
     <article className="access-request">
       <div className="portal-line">

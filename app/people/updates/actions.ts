@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/app/_lib/session';
 import { portalReady } from '@/app/_lib/portal-ready';
 import { isDemoMode } from '@/lib/demo-mode';
-import { decideAccess, type AccessDecision } from '@/db/portal-access';
+import { demoAccount } from '@/lib/portal';
+import { decideGoogleAccess, decideAccess, type AccessDecision } from '@/db/portal-access';
 import { configurePortal, decide, uuid } from '@/db/portal';
 
 function refresh() {
@@ -16,6 +17,8 @@ export async function accessAction(_: string, data: FormData) {
   await requireUser();
   const id = String(data.get('person'));
   const enabled = data.get('mode') === 'enable';
+  const method = enabled ? data.get('method') : 'approval';
+  if (method !== 'approval' && method !== 'manual' && method !== 'email') return 'Select a sign-in method.';
   const email = String(data.get('email') ?? '')
     .trim()
     .toLowerCase();
@@ -25,7 +28,7 @@ export async function accessAction(_: string, data: FormData) {
     if (!(await portalReady())) return 'Set up Google Sign-In on the viewer first.';
     if (
       !isDemoMode() &&
-      email &&
+      method === 'email' &&
       (email.length > 254 || !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(email))
     )
       return 'Check the email address.';
@@ -33,8 +36,9 @@ export async function accessAction(_: string, data: FormData) {
   const ok = await configurePortal(
     id,
     enabled,
-    enabled && !isDemoMode() && email ? email : null,
+    method === 'email' ? (isDemoMode() ? demoAccount : email) : null,
     String(data.get('generation') ?? ''),
+    method,
   );
   if (!ok) return 'Settings changed. Refresh to continue.';
   return refresh();
@@ -48,11 +52,15 @@ export async function accessRequestAction(_: AccessDecision, data: FormData): Pr
   if (
     !uuid.test(person) ||
     !/^[a-f0-9]{64}$/.test(request) ||
-    (mode !== 'issue' && mode !== 'deny') ||
+    (mode !== 'issue' && mode !== 'deny' && mode !== 'approveGoogle' && mode !== 'denyGoogle') ||
     !(await portalReady())
   )
     return { error: 'Access request unavailable.' };
-  const result = await decideAccess(person, request, mode === 'issue');
+  const result =
+    mode === 'approveGoogle' || mode === 'denyGoogle'
+      ? await decideGoogleAccess(person, request, mode === 'approveGoogle')
+      : await decideAccess(person, request, mode === 'issue');
+  revalidatePath('/people');
   revalidatePath('/people/updates');
   return result;
 }

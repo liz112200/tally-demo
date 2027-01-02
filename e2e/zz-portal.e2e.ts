@@ -15,6 +15,15 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await button('Add expense or payment').click();
   await button('Continue with Google (demo)').click();
   const sheet = page.getByRole('dialog');
+  await expect(page.getByText('Waiting for approval')).toBeVisible();
+  await expect(sheet).toBeHidden();
+  const reviewer = await context.newPage();
+  await reviewer.goto('/people/updates');
+  const request = reviewer.locator('.access-request').filter({ hasText: 'guest@example.test' });
+  await request.getByRole('button', { name: 'Approve access' }).click();
+  await expect(request).toBeHidden();
+  await page.bringToFront();
+  await expect(sheet).toBeVisible({ timeout: 25000 });
   await sheet.getByPlaceholder('Dinner').fill('Cafe test');
   await sheet.getByLabel('Total paid').fill('100');
   await button('Other').click();
@@ -28,8 +37,6 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await expect(page.locator('.draft-card')).toContainText('$40.00');
   await expect(page.locator('.draft-card')).toContainText('Riley’s share of $100.00');
   await expect(page.getByText('No updates yet.')).toHaveCount(0);
-  const reviewer = await context.newPage();
-  await reviewer.goto('/people/updates');
   await expect(reviewer.getByText('Cafe test')).toHaveCount(0);
   const admin = reviewer.locator('.portal-admin');
   expect(await admin.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(40);
@@ -81,6 +88,9 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await expect(page.locator('article')).toContainText('Cafe test');
   await button('Receipts').click();
   await expect(page.getByText(/This receipt/)).toBeVisible();
+  await button('Sign out').click();
+  await button('View live balance').click();
+  await button('Continue with Google (demo)').click();
   await button('Sign out').click();
   await button('View live balance').click();
   await button('Request access code').click();
