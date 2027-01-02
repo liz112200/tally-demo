@@ -149,9 +149,16 @@ export const statusLabel: Record<string, string> = {
 export type Command =
   | { action: 'read'; filter?: ActivityFilter; page?: number }
   | { action: 'reply'; id: string; revision: number; note: string }
-  | { action: 'logout' | 'request' }
+  | { action: 'logout' | 'request' | 'requestStatus' | 'demoSignIn' }
+  | { action: 'google'; credential: string }
   | { action: 'verify'; code: string }
   | { action: 'submit'; id: string; revision: number; entry: Entry }
   | { action: 'withdraw'; id: string; revision: number };
-export type PortalResult = { tab?: Tab; error?: string; demoCode?: string; locked?: boolean };
+export type PortalResult = {
+  tab?: Tab;
+  error?: string;
+  locked?: boolean;
+  google?: { clientId: string; nonce: string };
+  manual?: 'waiting' | 'issued' | 'closed';
+};
 export type PortalAction = (token: string, command: Command) => Promise<PortalResult>;

@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { recipientPortals } from '@/db/schema';
 import { getAllPersons } from '@/db/queries';
+import { accessRequests } from '@/db/portal-access';
 import { getTotals, inbox, uuid } from '@/db/portal';
 import { requireUser } from '@/app/_lib/session';
 import { getBillLinkBase } from '@/app/_lib/bill-links';
@@ -12,7 +13,7 @@ import { isDemoMode } from '@/lib/demo-mode';
 import { billHref } from '@/lib/share-summary';
 import { direction, net, money, statusLabel } from '@/lib/portal';
 import { EntrySummary, UpdateHistory } from '@/share/app/_components/update-history';
-import { Access, RefreshInbox, ReviewForm } from './forms';
+import { Access, AccessCard, RefreshInbox, ReviewForm } from './forms';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Recipient updates · tally' };
@@ -30,6 +31,7 @@ export default async function UpdatesPage({
   const updates = await inbox(person || undefined);
   const demo = isDemoMode();
   const ready = await portalReady();
+  const requests = ready ? await accessRequests(person) : [];
   const [access] = person
     ? await db.select().from(recipientPortals).where(eq(recipientPortals.personId, person))
     : [];
@@ -76,7 +78,7 @@ export default async function UpdatesPage({
             </>
           ) : (
             <>
-              {!ready && <p>Live access is off. Set up email delivery on the receipt viewer.</p>}
+              {!ready && <p>Live access is off. Set up Google Sign-In on the receipt viewer.</p>}
               <details className="portal-people" open>
                 <summary>Manage access</summary>
                 {people.map((p) => (
@@ -89,6 +91,14 @@ export default async function UpdatesPage({
           )}
         </aside>
         <div className="portal-stack">
+          {requests.length > 0 && (
+            <section className="portal-stack" aria-label="Access requests">
+              <h2>Access requests · {requests.length}</h2>
+              {requests.map((r) => (
+                <AccessCard key={r.request} item={r} demo={demo} />
+              ))}
+            </section>
+          )}
           <h2>For review · {updates.filter((x) => x.update.state === 'pending').length}</h2>
           {!updates.some((x) => x.update.state === 'pending') && (
             <p className="inbox-empty">No updates to review.</p>

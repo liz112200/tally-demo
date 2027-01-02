@@ -89,3 +89,8 @@ body:has(.portal dialog[open]) { overflow:hidden }
 .portal .updates-log time { font-size:.75rem }
 @media(pointer:coarse) { .portal :is(.card-actions,.review-buttons,.reply-form) button { min-height:44px } }
 @media(max-width:500px){ .portal dialog { margin:auto auto 0; border-radius:18px 18px 0 0; padding-bottom:calc(1rem + env(safe-area-inset-bottom)) } }
+.portal .google-sign-in { display:flex; justify-content:center; min-width:0 }
+.portal .manual-entry { border-top:1px dashed var(--ticket-rule); padding-top:1rem }
+.portal .manual-entry input, .portal .access-request output { font:600 1.5rem var(--font-mono),monospace; letter-spacing:.17em; text-align:center }
+.portal .access-request output { color:var(--ink); padding:.5rem; user-select:all }
+.portal .access-request { border-color:var(--ink) }

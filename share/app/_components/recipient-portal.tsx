@@ -20,10 +20,12 @@ import {
   type Command,
   type Draft,
   type PortalAction,
+  type PortalResult,
   type Tab,
   type Totals,
   type Update,
 } from '../../../lib/portal';
+import { GoogleSignIn } from './google-sign-in';
 import { entryDate, EntrySummary, timestamp, UpdateHistory } from './update-history';
 
 function start(update?: Update): Draft {
@@ -213,8 +215,8 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
   const [screen, setScreen] = useState<Screen>('Receipt');
   const [tab, setTab] = useState<Tab>();
   const [intent, setIntent] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [sample, setSample] = useState('');
+  const [manual, setManual] = useState<PortalResult['manual']>();
+  const [google, setGoogle] = useState<PortalResult['google']>();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -261,16 +263,25 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
       try {
         const r = await action(token, command);
         if (request !== version.current) return false;
-        if (r.tab && ['submit', 'withdraw', 'reply'].includes(command.action)) notifyPortal();
+        if (r.tab && ['submit', 'withdraw', 'reply', 'verify', 'google', 'demoSignIn'].includes(command.action))
+          notifyPortal();
         if (r.locked) {
           setTab(undefined);
           setDrafts([]);
           setUndo(undefined);
           close();
           setScreen(command.action === 'logout' || r.error ? 'Receipt' : 'Verify');
-          setSent(false);
+          setManual(r.manual);
+          setGoogle(r.google);
           setCode('');
-          setSample('');
+        }
+        if (r.manual) {
+          setManual(r.manual);
+          if (command.action === 'request') {
+            setCode('');
+            notifyPortal();
+          }
+          if (r.manual === 'closed') setError('Request expired or declined. Ask for a new code.');
         }
         if (r.error) {
           setError(r.error);
@@ -278,15 +289,14 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
         }
         if (r.tab) {
           setTab(r.tab);
+          setCode('');
+          setManual(undefined);
+          setGoogle(undefined);
           if (add !== undefined) {
             setDrafts(draftsFor(r.tab.scope));
             setScreen('Balance');
             if (add) open(start());
           }
-        } else if (!r.locked && command.action === 'request') {
-          setSent(true);
-          setSample(r.demoCode ?? '');
-          setCode('');
         }
         return !!r.tab;
       } catch {
@@ -306,6 +316,11 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
         void call({ action: 'read', filter: tab.filter, page: tab.page }, undefined, true);
     });
   }, [tab, screen, draft, call]);
+
+  useEffect(() => {
+    if (screen !== 'Verify' || !manual || manual === 'closed') return;
+    return watchPortal(() => void call({ action: 'requestStatus' }, intent, true));
+  }, [manual, screen, call, intent]);
 
   function enter(add: boolean) {
     setIntent(add);
@@ -350,22 +365,43 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
     return (
       <main className="shared-check bill-paper portal" data-paper={paper} style={paperStyle(settings)}>
         {header}
-        <h1>{sent ? 'Enter your code' : 'Verify your email'}</h1>
-        {demo && <p>Public demo · Use sample data only.</p>}
-        {sent ? (
+        <h1>Private portal</h1>
+        {demo ? (
+          <>
+            <small>Demo · No Google account needed.</small>
+            <button
+              className="solid"
+              disabled={busy}
+              onClick={() => call({ action: 'demoSignIn' }, intent)}
+            >
+              Continue with Google (demo)
+            </button>
+          </>
+        ) : (
+          google && (
+            <>
+              <p>Use the Google account you shared with the sender.</p>
+              <GoogleSignIn
+                {...google}
+                signIn={(credential) => void call({ action: 'google', credential }, intent)}
+              />
+            </>
+          )
+        )}
+        {manual && manual !== 'closed' ? (
           <form
+            className="manual-entry"
             onSubmit={(e) => {
               e.preventDefault();
               void call({ action: 'verify', code }, intent);
             }}
           >
-            {sample ? (
-              <button type="button" onClick={() => setCode(sample)}>
-                Use demo code {sample}
-              </button>
-            ) : (
-              <p>Check your email. The code expires in 5 minutes.</p>
-            )}
+            <p aria-live="polite">
+              {manual === 'issued'
+                ? 'Code ready. Check with the sender.'
+                : 'Request sent. The sender will share a code with you directly.'}
+            </p>
+            {demo && <small>In another tab, open People → Recipient updates → Generate code.</small>}
             <label>
               6-digit code
               <input
@@ -373,26 +409,25 @@ export function RecipientPortal({ action, token, children, demo, paper, settings
                 autoComplete="one-time-code"
                 required
                 pattern="[0-9]{6}"
-                autoFocus
-                value={code}
                 maxLength={6}
-                onChange={(e) => setCode(e.target.value.trim())}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               />
             </label>
-            <button disabled={busy} className="solid">
+            <button className="solid" disabled={busy || code.length !== 6}>
               Verify
             </button>
-            <button type="button" disabled={busy} onClick={() => call({ action: 'request' }, intent)}>
-              Resend code
-            </button>
+            <small>Codes expire 5 minutes after issue. Use this browser.</small>
           </form>
         ) : (
           <>
-            <p>
-              {demo ? 'Try verification with a sample code.' : 'We’ll send a code to the email on file.'}
-            </p>
-            <button className="solid" disabled={busy} onClick={() => call({ action: 'request' }, intent)}>
-              Send code
+            {!google && !demo && <p>Ask the sender for a one-time code.</p>}
+            <button
+              className={google || demo ? '' : 'solid'}
+              disabled={busy}
+              onClick={() => call({ action: 'request' }, intent)}
+            >
+              Request access code
             </button>
           </>
         )}

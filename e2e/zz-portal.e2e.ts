@@ -13,9 +13,7 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   const button = (name: string | RegExp) =>
     page.getByRole('button', { name, exact: typeof name === 'string' });
   await button('Add expense or payment').click();
-  await button('Send code').click();
-  await button(/Use demo code/).click();
-  await button('Verify').click();
+  await button('Continue with Google (demo)').click();
   const sheet = page.getByRole('dialog');
   await sheet.getByPlaceholder('Dinner').fill('Cafe test');
   await sheet.getByLabel('Total paid').fill('100');
@@ -85,5 +83,22 @@ test('a recipient saves a private draft, submits and sees the owner’s decision
   await expect(page.getByText(/This receipt/)).toBeVisible();
   await button('Sign out').click();
   await button('View live balance').click();
-  await expect(button('Send code')).toBeVisible();
+  await button('Request access code').click();
+  await expect(page.getByLabel('6-digit code')).toBeVisible();
+  await reviewer.bringToFront();
+  await reviewer.getByRole('button', { name: 'Generate code' }).click({ timeout: 25000 });
+  const output = reviewer.getByLabel('Access code', { exact: true });
+  await expect(output).toHaveText(/^\d{6}$/);
+  const code = (await output.innerText()).trim();
+  await reviewer.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(output).toHaveText(code);
+  await page.bringToFront();
+  await page.getByLabel('6-digit code').fill('000000');
+  await button('Verify').click();
+  await expect(page.getByRole('alert')).toContainText('Incorrect');
+  await page.getByLabel('6-digit code').fill(code);
+  await button('Verify').click();
+  await expect(button('Sign out')).toBeVisible();
+  await reviewer.bringToFront();
+  await expect(output).toBeHidden({ timeout: 25000 });
 });

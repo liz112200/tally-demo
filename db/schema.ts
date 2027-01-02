@@ -1027,6 +1027,8 @@ export const recipientPortals = pgTable('recipient_portals', {
   enabled: boolean('enabled').notNull().default(false),
   email: text('email'),
   generation: uuid('generation').notNull().defaultRandom(),
+  googleSubject: text('google_subject'),
+  requestHash: text('request_hash'),
   codeHash: text('code_hash'),
   codeBill: uuid('code_bill'),
   codeExpires: timestamp('code_expires', { withTimezone: true }),

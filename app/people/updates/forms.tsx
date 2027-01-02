@@ -4,7 +4,8 @@ import { notifyPortal, watchPortal } from '@/lib/portal-refresh';
 import { useActionState, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { direction, money, project, net, type Totals, type Update } from '@/lib/portal';
-import { accessAction, reviewAction } from './actions';
+import type { AccessRequest, AccessDecision } from '@/db/portal-access';
+import { accessAction, accessRequestAction, reviewAction } from './actions';
 
 export function RefreshInbox() {
   const router = useRouter();
@@ -48,15 +49,16 @@ export function Access({
       <input type="hidden" name="person" value={person} />
       <input type="hidden" name="generation" value={generation} />
       {!ready ? (
-        <p>Set up email delivery on the receipt viewer to enable access.</p>
+        <p>Set up Google Sign-In on the receipt viewer to enable access.</p>
       ) : (
         <>
           {demo ? (
-            <small>Public demo · Verification uses sample codes.</small>
+            <small>Demo · Simulated Google sign-in and manual codes.</small>
           ) : (
             <label>
-              Recipient email
-              <input name="email" type="email" required defaultValue={email} autoComplete="off" />
+              Google account email
+              <input name="email" type="email" defaultValue={email} autoComplete="off" />
+              <small>Gmail or Google Workspace. Leave blank for manual codes only.</small>
             </label>
           )}
           <label>
@@ -75,6 +77,95 @@ export function Access({
       )}
       {error && <p role="alert">{error}</p>}
     </form>
+  );
+}
+
+export function AccessCard({ item, demo }: { item: AccessRequest; demo: boolean }) {
+  const [state, action, busy] = useActionState(async (prev: AccessDecision, data: FormData) => {
+    const result = await accessRequestAction(prev, data);
+    if (!result.error) notifyPortal();
+    return result;
+  }, {});
+  const [expired, setExpired] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => {
+    setCanShare(!!navigator.share);
+    if (!state.expires) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, state.expires - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [state.expires]);
+  const code = state.code;
+  async function send(share: boolean) {
+    if (!code || expired) return;
+    try {
+      if (share)
+        await navigator.share({
+          text: 'Your Tally code is ' + code + '. It expires in 5 minutes. Don’t forward it.',
+        });
+      else {
+        await navigator.clipboard.writeText(code);
+        setFeedback('Copied');
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setFeedback('Select the code to copy it.');
+    }
+  }
+  if (state.closed) return null;
+  return (
+    <article className="access-request">
+      <div className="portal-line">
+        <strong>{item.name}</strong>
+        <small suppressHydrationWarning>
+          {new Date(item.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+        </small>
+      </div>
+      {expired ? (
+        <p>Code expired.</p>
+      ) : code ? (
+        <>
+          <output aria-label="Access code">{code}</output>
+          <small>
+            {demo
+              ? 'Demo only · Enter this in the receipt tab.'
+              : 'Send only in your trusted conversation with ' + item.name + '.'}{' '}
+            Expires in 5 minutes.
+          </small>
+          <div className="card-actions">
+            {canShare && !demo && (
+              <button className="solid" onClick={() => send(true)}>
+                Share code
+              </button>
+            )}
+            <button onClick={() => send(false)}>Copy code</button>
+            <small role="status">{feedback}</small>
+          </div>
+        </>
+      ) : item.issued ? (
+        <p>Code issued. Cancel it to allow a new request.</p>
+      ) : (
+        <small>
+          {demo
+            ? 'Try a manual code in the receipt tab.'
+            : 'Confirm this request with ' + item.name + ' before sharing a code.'}
+        </small>
+      )}
+      <form action={action}>
+        <input type="hidden" name="person" value={item.person} />
+        <input type="hidden" name="request" value={item.request} />
+        <div className="card-actions">
+          {!item.issued && !code && (
+            <button className="solid" name="mode" value="issue" disabled={busy}>
+              Generate code
+            </button>
+          )}
+          <button name="mode" value="deny" disabled={busy}>
+            {item.issued || code ? 'Cancel code' : 'Deny'}
+          </button>
+        </div>
+        {state.error && <p role="alert">{state.error}</p>}
+      </form>
+    </article>
   );
 }
 

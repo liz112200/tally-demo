@@ -1,7 +1,9 @@
 import 'server-only';
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { receiptDescription } from '../lib/bill-display';
 import postgres from 'postgres';
+import { googleClientId, googleIdentity } from './google-identity';
+import { codeVerifier } from '../lib/portal-code';
 import {
   activityFilters,
   pageSize,
@@ -27,11 +29,8 @@ type Jar = {
 };
 const unavailable = { error: 'Portal unavailable.', locked: true };
 const stale = { error: 'This update has changed. Refresh and try again.' };
-export function emailReady() {
-  return !!(process.env.RESEND_API_KEY && process.env.PORTAL_FROM && process.env.VERCEL_ENV !== 'preview');
-}
 export async function hasPortal(token: string, demo: boolean) {
-  if (!demo && !emailReady()) return false;
+  if (!demo && !googleClientId()) return false;
   try {
     const [row] = await sql`select 1 from portal_receipts where token=${token}`;
     return !!row;
@@ -40,25 +39,6 @@ export async function hasPortal(token: string, demo: boolean) {
     return false;
   }
 }
-async function sendEmail(email: string, code: string) {
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(8000),
-    headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from: process.env.PORTAL_FROM,
-      to: [email],
-      subject: 'Your Tally verification code',
-      text:
-        'Your private tab code is ' +
-        code +
-        '. It expires in five minutes. Do not share it. If you did not request this code, ignore this email.',
-    }),
-  });
-  if (!response.ok) throw new Error('Email delivery failed');
-}
-
 type Tx = postgres.TransactionSql;
 async function readTab(tx: Tx, person: string, scope: string, command: Command): Promise<Tab> {
   const [row] = await tx`select * from portal_totals(${person}::uuid)`;
@@ -165,17 +145,35 @@ export async function runPortal(
   jar: Jar,
   demo: boolean,
 ): Promise<PortalResult> {
-  if (!command || typeof token !== 'string' || token.length > 100 || (!demo && !emailReady()))
+  if (!command || typeof token !== 'string' || token.length > 100 || (!demo && !googleClientId()))
     return unavailable;
   const secure = process.env.NODE_ENV === 'production';
-  const key = demo ? 'demo' : process.env.RESEND_API_KEY!;
+  const clientId = googleClientId();
+  const mismatch = { error: 'Use the Google account linked to this bill or request a code.' };
+  if (command.action === 'demoSignIn' && !demo) return unavailable;
+  // Validate the signed credential before taking a database lock.
+  const identity =
+    command.action === 'google' && !demo && clientId
+      ? await googleIdentity(command.credential, clientId).catch(() => undefined)
+      : undefined;
+  if (command.action === 'google' && !identity) return mismatch;
   let sessionCookie: { name: string; value: string } | undefined;
-  let delivery: { email: string; code: string } | undefined;
+  function cookie(name: string, value: string, seconds: number) {
+    jar.set(name, value, {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: value ? seconds : 0,
+    });
+  }
   try {
     const result: PortalResult = await sql.begin(async (tx) => {
-      const [p] = await tx`select p.person_id,p.email,p.generation,p.code_hash,p.code_bill,
+      const [p] =
+        await tx`select p.person_id,p.email,p.generation,p.google_subject,p.request_hash,p.code_hash,p.code_bill,
         p.attempts,p.code_expires>now() as fresh,b.id,
         p.sent_at>now()-interval '45 seconds' as recent,
+        exists(select 1 from portal_receipts where id=p.code_bill and person_id=p.person_id) as active_bill,
         p.window_at>now()-interval '1 hour' as hourly,p.sends
         from portal_receipts b join recipient_portals p on p.person_id=b.person_id
         join share_links l on l.id=b.id
@@ -184,10 +182,12 @@ export async function runPortal(
       const person = p.person_id;
       const name = (secure ? '__Host-' : '') + 'tally_tab_' + p.generation;
       const secret = jar.get(name)?.value;
-      const digest = (code: string) =>
-        createHmac('sha256', key)
-          .update(p.generation + ':' + p.id + ':' + code)
-          .digest('hex');
+      const challengeName = name + '_google';
+      const requestName = name + '_manual';
+      const browserKey = jar.get(requestName)?.value;
+      const pending = p.fresh && p.active_bill && p.request_hash;
+      const ownRequest =
+        pending && p.code_bill === p.id && browserKey && hash(browserKey) === p.request_hash;
       const [session] = secret
         ? await tx`select 1 from recipient_sessions where hash=${hash(secret)}
         and person_id=${person} and expires_at>now()`
@@ -199,29 +199,65 @@ export async function runPortal(
         return { locked: true };
       }
       if (!session) {
+        if (command.action === 'read') {
+          const result: PortalResult = { locked: true };
+          if (clientId && !demo && p.email) {
+            const secret = randomBytes(32).toString('base64url');
+            cookie(challengeName, secret, 600);
+            result.google = { clientId, nonce: hash(secret + ':' + p.generation + ':' + p.id) };
+          }
+          if (ownRequest) result.manual = p.code_hash ? 'issued' : 'waiting';
+          return result;
+        }
+        if (command.action === 'requestStatus')
+          return { manual: ownRequest ? (p.code_hash ? 'issued' : 'waiting') : 'closed' };
         if (command.action === 'request') {
-          if (!demo && (!p.email || p.recent || (p.hourly && p.sends >= 5)))
+          if (ownRequest) return { manual: p.code_hash ? 'issued' : 'waiting' };
+          if (pending || (!demo && (p.recent || (p.hourly && p.sends >= 5))))
             return { error: 'Please wait before requesting another code.' };
-          const code = randomInt(100000, 1000000).toString();
-          await tx`update recipient_portals set code_bill=${p.id},code_hash=${digest(code)},attempts=0,
-            code_expires=now()+interval '5 minutes',sent_at=now(),sends=${p.hourly ? p.sends + 1 : 1},
+          const key = randomBytes(32).toString('base64url');
+          await tx`update recipient_portals set code_bill=${p.id},request_hash=${hash(key)},code_hash=null,attempts=0,
+            code_expires=now()+interval '15 minutes',sent_at=now(),sends=${p.hourly ? p.sends + 1 : 1},
             window_at=case when ${!!p.hourly} then window_at else now() end where person_id=${person}`;
-          if (!demo) delivery = { email: p.email, code };
-          return demo ? { demoCode: code } : {};
+          cookie(requestName, key, 1200);
+          return { manual: 'waiting' };
         }
-        if (command.action !== 'verify') return { locked: true };
-        if (!p.fresh || p.code_bill !== p.id || !p.code_hash || p.attempts >= 5)
-          return { error: 'Request a new code from this receipt.' };
-        if (
-          typeof command.code !== 'string' ||
-          !/^\d{6}$/.test(command.code) ||
-          !timingSafeEqual(Buffer.from(digest(command.code)), Buffer.from(p.code_hash))
-        ) {
-          await tx`update recipient_portals set attempts=attempts+1 where person_id=${person}`;
-          return { error: 'Incorrect code. Try again.' };
-        }
+        if (command.action === 'google' && identity) {
+          const challenge = jar.get(challengeName)?.value;
+          if (
+            !challenge ||
+            identity.nonce !== hash(challenge + ':' + p.generation + ':' + p.id) ||
+            !p.email ||
+            p.email.toLowerCase() !== identity.email ||
+            (p.google_subject && identity.sub !== p.google_subject)
+          )
+            return mismatch;
+          if (!p.google_subject)
+            await tx`update recipient_portals set google_subject=${identity.sub} where person_id=${person}`;
+        } else if (command.action === 'verify') {
+          if (!ownRequest || p.attempts >= 5)
+            return { error: 'Request a new code from this browser.', manual: 'closed' };
+          if (!p.code_hash) return { error: 'Waiting for the sender to generate a code.' };
+          if (
+            typeof command.code !== 'string' ||
+            !/^\d{6}$/.test(command.code) ||
+            !timingSafeEqual(
+              Buffer.from(p.code_hash, 'hex'),
+              await codeVerifier(command.code, p.request_hash),
+            )
+          ) {
+            if (p.attempts >= 4) {
+              await tx`update recipient_portals set request_hash=null,code_bill=null,code_hash=null,code_expires=null where person_id=${person}`;
+              return { error: 'Too many attempts. Request a new code.', manual: 'closed' };
+            }
+            await tx`update recipient_portals set attempts=attempts+1 where person_id=${person}`;
+            return { error: 'Incorrect code. Try again.' };
+          }
+        } else if (!(demo && command.action === 'demoSignIn')) return { locked: true };
+        await tx`update recipient_portals set request_hash=null,code_hash=null,code_bill=null,code_expires=null where person_id=${person}`;
+        cookie(requestName, '', 0);
+        cookie(challengeName, '', 0);
         const value = randomBytes(32).toString('base64url');
-        await tx`update recipient_portals set code_hash=null,code_bill=null where person_id=${person}`;
         await tx`delete from recipient_sessions where expires_at<=now() and person_id=${person}`;
         await tx`insert into recipient_sessions(hash,person_id,expires_at) values (${hash(value)},${person},now()+interval '30 days')`;
         sessionCookie = { name, value };
@@ -232,22 +268,10 @@ export async function runPortal(
       }
       return { tab: await readTab(tx, person, p.generation, command) };
     });
-    if (delivery) await sendEmail(delivery.email, delivery.code);
-    if (sessionCookie)
-      jar.set(sessionCookie.name, sessionCookie.value, {
-        httpOnly: true,
-        secure,
-        sameSite: 'lax',
-        path: '/',
-        maxAge: sessionCookie.value ? age : 0,
-      });
+    if (sessionCookie) cookie(sessionCookie.name, sessionCookie.value, age);
     return result;
   } catch (error) {
     if (process.env.NODE_ENV === 'test') throw error;
-    return {
-      error: delivery
-        ? 'Email unavailable. Try again later.'
-        : 'Could not refresh your tab. Please try again.',
-    };
+    return { error: 'Could not refresh your tab. Please try again.' };
   }
 }

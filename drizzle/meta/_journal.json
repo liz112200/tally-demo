@@ -316,6 +316,13 @@
       "when": 1798828369244,
       "tag": "0044_recipient_portals",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798863041051,
+      "tag": "0045_portal_sign_in",
+      "breakpoints": true
     }
   ]
 }
